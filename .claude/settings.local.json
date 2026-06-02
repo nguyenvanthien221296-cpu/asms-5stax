@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"const fs=require\\('fs'\\); try { new Function\\(fs.readFileSync\\('C:/Users/Admin/.gemini/antigravity/scratch/asms/js/pages/tasks.js','utf8'\\)\\); console.log\\('OK'\\); } catch\\(e\\) { console.error\\(e.message\\); }\")",
+      "Bash(start index.html)"
+    ]
+  }
+}

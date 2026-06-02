@@ -1,0 +1,454 @@
+/* ========================================
+   ASMS - Page-specific Styles
+   ======================================== */
+
+/* Dashboard */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.dashboard-grid .card--full {
+  grid-column: 1 / -1;
+}
+.dashboard-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dashboard-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  transition: all var(--transition-fast);
+  cursor: pointer;
+}
+.dashboard-alert:hover {
+  transform: translateX(4px);
+}
+.dashboard-alert--danger {
+  background: var(--color-danger-bg);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+}
+.dashboard-alert--warning {
+  background: var(--color-warning-bg);
+  border-left: 3px solid var(--color-warning);
+  color: var(--color-warning);
+}
+.dashboard-alert--info {
+  background: var(--color-accent-bg);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-accent);
+}
+.kpi-mini {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border-light);
+}
+.kpi-mini:last-child { border-bottom: none; }
+.kpi-mini__label { 
+  flex: 1; 
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+.kpi-mini__value {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Task views */
+.view-toggle {
+  display: flex;
+  background: var(--color-bg-tertiary);
+  border-radius: var(--radius-md);
+  padding: 2px;
+}
+.view-toggle__btn {
+  padding: 6px 14px;
+  border: none;
+  background: none;
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.view-toggle__btn:hover {
+  color: var(--color-text-primary);
+}
+.view-toggle__btn--active {
+  background: var(--color-card-bg);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-sm);
+}
+.view-toggle__btn svg { width: 14px; height: 14px; }
+
+/* Task deadline warnings */
+.deadline-overdue {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+.deadline-soon {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-medium);
+}
+.deadline-ok {
+  color: var(--color-text-secondary);
+}
+
+/* Finance page */
+.finance-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.finance-chart-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.transaction-type {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.transaction-type__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.transaction-type__dot--income { background: var(--color-success); }
+.transaction-type__dot--expense { background: var(--color-danger); }
+
+/* Debt page */
+.aging-report {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.aging-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  text-align: center;
+  transition: all var(--transition-fast);
+}
+.aging-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+.aging-card__period {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+  margin-bottom: var(--space-2);
+}
+.aging-card__amount {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+.aging-card__count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  margin-top: var(--space-1);
+}
+.aging-card--current .aging-card__amount { color: var(--color-success); }
+.aging-card--30 .aging-card__amount { color: var(--color-accent); }
+.aging-card--60 .aging-card__amount { color: var(--color-warning); }
+.aging-card--90 .aging-card__amount { color: var(--color-danger); }
+.aging-card--over .aging-card__amount { color: var(--color-danger); }
+
+/* Risk Assessment */
+.risk-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.risk-level-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.risk-level-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+.risk-level-card--low::before { background: var(--color-success); }
+.risk-level-card--medium::before { background: var(--color-warning); }
+.risk-level-card--high::before { background: var(--color-danger); }
+.risk-level-card__count {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+}
+.risk-level-card--low .risk-level-card__count { color: var(--color-success); }
+.risk-level-card--medium .risk-level-card__count { color: var(--color-warning); }
+.risk-level-card--high .risk-level-card__count { color: var(--color-danger); }
+.risk-level-card__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-1);
+}
+
+.risk-score {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+.risk-score--low {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+.risk-score--medium {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+.risk-score--high {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+/* Employee page */
+.employee-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  transition: all var(--transition-base);
+}
+.employee-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.employee-card--resigned {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+.employee-card--resigned:hover {
+  transform: none;
+  box-shadow: none;
+  opacity: 0.65;
+}
+.employee-card__avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: white;
+  flex-shrink: 0;
+}
+.employee-card__info { flex: 1; }
+.employee-card__name {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+.employee-card__role {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.employee-card__stats {
+  display: flex;
+  gap: var(--space-6);
+}
+.employee-card__stat {
+  text-align: center;
+}
+.employee-card__stat-value {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+.employee-card__stat-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+/* Activity Timeline */
+.timeline {
+  position: relative;
+  padding-left: var(--space-8);
+}
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-border-light);
+}
+.timeline-item {
+  position: relative;
+  padding-bottom: var(--space-5);
+  animation: fadeInUp 0.3s ease;
+}
+.timeline-item:last-child { padding-bottom: 0; }
+.timeline-item__dot {
+  position: absolute;
+  left: calc(-1 * var(--space-8) + 8px);
+  top: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-bg-primary);
+  border: 2px solid var(--color-border);
+  z-index: 1;
+}
+.timeline-item--create .timeline-item__dot { border-color: var(--color-success); background: var(--color-success-bg); }
+.timeline-item--update .timeline-item__dot { border-color: var(--color-accent); background: var(--color-accent-bg); }
+.timeline-item--delete .timeline-item__dot { border-color: var(--color-danger); background: var(--color-danger-bg); }
+.timeline-item--finance .timeline-item__dot { border-color: var(--color-warning); background: var(--color-warning-bg); }
+.timeline-item__content {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.timeline-item__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-1);
+}
+.timeline-item__action {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+.timeline-item__time {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+.timeline-item__details {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.timeline-item__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-2);
+}
+
+/* Settings page */
+.settings-section {
+  margin-bottom: var(--space-8);
+}
+.settings-section__title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border-light);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-border-light);
+}
+.settings-row:last-child { border-bottom: none; }
+.settings-row__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+.settings-row__desc {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-1);
+}
+
+/* Report page */
+.report-selector {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.report-type-card {
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+.report-type-card:hover {
+  border-color: var(--color-accent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+.report-type-card--active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+}
+.report-type-card__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto var(--space-3);
+  color: var(--color-accent);
+}
+.report-type-card__icon svg { width: 20px; height: 20px; }
+.report-type-card__name {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Responsive overrides */
+@media (max-width: 1200px) {
+  .dashboard-grid { grid-template-columns: 1fr; }
+  .finance-chart-row { grid-template-columns: 1fr; }
+  .aging-report { grid-template-columns: repeat(3, 1fr); }
+  .risk-matrix { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 768px) {
+  .finance-summary { grid-template-columns: 1fr; }
+  .aging-report { grid-template-columns: repeat(2, 1fr); }
+  .risk-matrix { grid-template-columns: 1fr; }
+  .employee-card { flex-direction: column; text-align: center; }
+  .employee-card__stats { justify-content: center; }
+  .kanban-board { flex-direction: column; }
+  .kanban-column { max-width: 100%; }
+}

@@ -1,0 +1,1368 @@
+window.ASMS = window.ASMS || {};
+ASMS.Pages = ASMS.Pages || {};
+
+ASMS.Pages.Customers = {
+  _filters: { search: '', status: '' },
+  _sortField: 'companyName',
+  _sortDir: 'asc',
+  _detailCustomerId: null,
+  _detailTab: 'info',
+  _clickHandler: null,   // stored so we can remove it in destroy()
+
+  render() {
+    if (this._detailCustomerId) return this._renderDetailView(this._detailCustomerId);
+    return `
+      <div class="page-header">
+        <div>
+          <h1><i data-lucide="building-2"></i> Quản lý Khách hàng</h1>
+          <p>Quản lý thông tin và hợp đồng khách hàng</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn--secondary btn--sm" id="btn-export-customers">
+            <i data-lucide="download"></i> Xuất Excel
+          </button>
+          <button class="btn btn--primary" id="btn-add-customer">
+            <i data-lucide="plus"></i> Thêm khách hàng
+          </button>
+        </div>
+      </div>
+      <div class="page-content">
+        <div class="stats-grid" id="customer-stats">${this._renderStatCards()}</div>
+        <div class="filter-bar">
+          <div class="filter-bar__left">
+            <div class="filter-group">
+              <input type="text" class="form-input form-input--sm" placeholder="Tìm kiếm khách hàng..." id="cust-filter-search" value="${ASMS.Utils.escapeHtml(this._filters.search)}">
+            </div>
+            <div class="filter-group">
+              <select class="form-select form-select--sm" id="cust-filter-status">
+                <option value="">Tất cả trạng thái</option>
+                <option value="active" ${this._filters.status === 'active' ? 'selected' : ''}>Đang hoạt động</option>
+                <option value="inactive" ${this._filters.status === 'inactive' ? 'selected' : ''}>Tạm ngưng</option>
+                <option value="suspended" ${this._filters.status === 'suspended' ? 'selected' : ''}>Đã ngưng</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="customers-table-container">${this._renderTable()}</div>
+      </div>`;
+  },
+
+  init() {
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    this._bindEvents();
+  },
+
+  destroy() {
+    this._detailCustomerId = null;
+    this._detailTab = 'info';
+    // Remove the global click listener to avoid stacking on re-navigation
+    if (this._clickHandler) {
+      document.removeEventListener('click', this._clickHandler);
+      this._clickHandler = null;
+    }
+  },
+
+  // ─── Data Helpers ──────────────────────────────────────────────────────
+
+  _getFilteredCustomers() {
+    return ASMS.Store.getAll('customers').filter(c => {
+      if (this._filters.search) {
+        const s = this._filters.search.toLowerCase();
+        if (![ c.companyName, c.shortName, c.taxCode, c.contactPerson, c.id ]
+          .some(v => (v||'').toLowerCase().includes(s))) return false;
+      }
+      if (this._filters.status && c.status !== this._filters.status) return false;
+      return true;
+    });
+  },
+
+  _getSortedCustomers(customers) {
+    const dir = this._sortDir === 'asc' ? 1 : -1;
+    return [...customers].sort((a, b) => {
+      let va = a[this._sortField] || '', vb = b[this._sortField] || '';
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+      return String(va).localeCompare(String(vb), 'vi') * dir;
+    });
+  },
+
+  _getStatusBadge(status) {
+    const map = {
+      active:    { cls: 'badge--success', label: 'Đang HĐ' },
+      inactive:  { cls: 'badge--warning', label: 'Tạm ngưng' },
+      suspended: { cls: 'badge--danger',  label: 'Đã ngưng' }
+    };
+    const s = map[status] || map.active;
+    return `<span class="badge ${s.cls}">${s.label}</span>`;
+  },
+
+  _getBusinessStatusBadge(bs) {
+    const map = {
+      operating:  { cls: 'badge--success', label: 'Đang hoạt động' },
+      suspended:  { cls: 'badge--warning', label: 'Tạm ngưng' },
+      dissolved:  { cls: 'badge--danger',  label: 'Giải thể' },
+      bankrupt:   { cls: 'badge--danger',  label: 'Phá sản' }
+    };
+    const s = map[bs] || { cls: 'badge--secondary', label: bs || 'Chưa xác định' };
+    return `<span class="badge ${s.cls}">${s.label}</span>`;
+  },
+
+  _getContractStatusBadge(cs) {
+    const map = {
+      active:   { cls: 'badge--success', label: 'Còn hiệu lực' },
+      expired:  { cls: 'badge--warning', label: 'Hết hạn' },
+      pending:  { cls: 'badge--info',    label: 'Chờ ký' },
+      canceled: { cls: 'badge--danger',  label: 'Đã hủy' }
+    };
+    const s = map[cs] || { cls: 'badge--secondary', label: cs || '—' };
+    return `<span class="badge ${s.cls}">${s.label}</span>`;
+  },
+
+  _getCustomerTasks(customerId) {
+    return ASMS.Store.query('tasks', t => t.customerId === customerId && !t.parentId);
+  },
+
+  _getCustomerStaff(customerId) {
+    const tasks = this._getCustomerTasks(customerId);
+    const empIds = new Set(tasks.filter(t => t.assigneeId).map(t => t.assigneeId));
+    const employees = ASMS.Store.getAll('employees');
+    return employees.filter(e => empIds.has(e.id));
+  },
+
+  _getCustomerLaborCost(customerId) {
+    const tasks = this._getCustomerTasks(customerId);
+    const employees = ASMS.Store.getAll('employees');
+    const DEFAULT_HOURLY = 150000;
+    return tasks.reduce((sum, t) => {
+      const emp = employees.find(e => e.id === t.assigneeId);
+      const hourlyRate = emp && emp.salaryBase ? Math.round(emp.salaryBase / 160) : DEFAULT_HOURLY;
+      return sum + ((t.actualHours || 0) * hourlyRate);
+    }, 0);
+  },
+
+  _getCustomerServiceCount(customerId) {
+    const serviceTypes = new Set(this._getCustomerTasks(customerId).map(t => t.serviceType).filter(Boolean));
+    return serviceTypes.size;
+  },
+
+  // ─── Stat Cards ─────────────────────────────────────────────────────────
+
+  _renderStatCards() {
+    const customers = ASMS.Store.getAll('customers');
+    const total    = customers.length;
+    const active   = customers.filter(c => c.status === 'active').length;
+    const inactive = customers.filter(c => c.status === 'inactive' || c.status === 'suspended').length;
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd   = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const monthlyRevenue = ASMS.Store.getAll('invoices')
+      .filter(inv => { const d = new Date(inv.issueDate); return inv.status === 'paid' && d >= monthStart && d <= monthEnd; })
+      .reduce((s, inv) => s + (inv.amount || 0), 0);
+
+    return `
+      <div class="stat-card stat-card--info">
+        <div class="stat-card__icon"><i data-lucide="building-2"></i></div>
+        <div class="stat-card__value">${total}</div>
+        <div class="stat-card__label">Tổng khách hàng</div>
+      </div>
+      <div class="stat-card stat-card--success">
+        <div class="stat-card__icon"><i data-lucide="check-circle"></i></div>
+        <div class="stat-card__value">${active}</div>
+        <div class="stat-card__label">Đang hoạt động</div>
+      </div>
+      <div class="stat-card stat-card--warning">
+        <div class="stat-card__icon"><i data-lucide="pause-circle"></i></div>
+        <div class="stat-card__value">${inactive}</div>
+        <div class="stat-card__label">Tạm ngưng</div>
+      </div>
+      <div class="stat-card stat-card--success">
+        <div class="stat-card__icon"><i data-lucide="dollar-sign"></i></div>
+        <div class="stat-card__value">${ASMS.Utils.formatCurrency(monthlyRevenue)}</div>
+        <div class="stat-card__label">Doanh thu tháng từ KH</div>
+      </div>`;
+  },
+
+  // ─── Table ──────────────────────────────────────────────────────────────
+
+  _renderTable() {
+    const customers = this._getSortedCustomers(this._getFilteredCustomers());
+    if (customers.length === 0) return `
+      <div class="empty-state">
+        <div class="empty-state__icon"><i data-lucide="users"></i></div>
+        <div class="empty-state__title">Không tìm thấy khách hàng</div>
+        <div class="empty-state__text">Thêm khách hàng mới hoặc thay đổi bộ lọc</div>
+      </div>`;
+
+    const si = (f) => {
+      if (this._sortField !== f) return '<i data-lucide="arrow-up-down" style="width:14px;height:14px;opacity:0.3"></i>';
+      return this._sortDir === 'asc'
+        ? '<i data-lucide="arrow-up" style="width:14px;height:14px"></i>'
+        : '<i data-lucide="arrow-down" style="width:14px;height:14px"></i>';
+    };
+
+    return `
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="id">Mã KH ${si('id')}</th>
+              <th class="sortable" data-sort="companyName">Tên công ty ${si('companyName')}</th>
+              <th class="sortable" data-sort="taxCode">MST ${si('taxCode')}</th>
+              <th>Người liên hệ</th>
+              <th class="sortable" data-sort="monthlyFee" style="text-align:right">Phí hàng tháng ${si('monthlyFee')}</th>
+              <th>Trạng thái HĐ</th>
+              <th style="text-align:center">Dịch vụ</th>
+              <th style="text-align:center">Nhân sự</th>
+              <th style="text-align:right">Chi phí NS</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${customers.map(cust => {
+              const staffCount = this._getCustomerStaff(cust.id).length;
+              const laborCost  = this._getCustomerLaborCost(cust.id);
+              const svcCount   = this._getCustomerServiceCount(cust.id);
+              return `
+                <tr>
+                  <td><code>${ASMS.Utils.escapeHtml(cust.id)}</code></td>
+                  <td>
+                    <a href="#" class="link-view-customer" data-id="${cust.id}">
+                      <strong>${ASMS.Utils.escapeHtml(cust.companyName)}</strong>
+                    </a>
+                    ${cust.shortName ? `<div style="font-size:0.72rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(cust.shortName)}</div>` : ''}
+                  </td>
+                  <td>${ASMS.Utils.escapeHtml(cust.taxCode || '—')}</td>
+                  <td>
+                    <div>${ASMS.Utils.escapeHtml(cust.contactPerson || '—')}</div>
+                    ${cust.contactPhone ? `<small style="color:var(--color-text-secondary)">${ASMS.Utils.escapeHtml(cust.contactPhone)}</small>` : ''}
+                  </td>
+                  <td style="text-align:right;font-weight:600">${cust.monthlyFee ? ASMS.Utils.formatCurrency(cust.monthlyFee) : '—'}</td>
+                  <td>${this._getStatusBadge(cust.status || 'active')}</td>
+                  <td style="text-align:center"><span class="badge badge--info">${svcCount}</span></td>
+                  <td style="text-align:center">
+                    <span class="badge ${staffCount > 0 ? 'badge--info' : 'badge--secondary'}">${staffCount}</span>
+                  </td>
+                  <td style="text-align:right;font-size:0.78rem;color:${laborCost>0?'var(--color-danger)':'var(--color-text-tertiary)'};">
+                    ${laborCost > 0 ? ASMS.Utils.formatCurrency(laborCost) : '—'}
+                  </td>
+                  <td>
+                    <div class="btn-group">
+                      <button class="btn btn--sm btn--icon btn-view-customer" data-id="${cust.id}" title="Xem chi tiết"><i data-lucide="eye"></i></button>
+                      <button class="btn btn--sm btn--icon btn-edit-customer" data-id="${cust.id}" title="Sửa"><i data-lucide="pencil"></i></button>
+                      <button class="btn btn--sm btn--icon btn--danger btn-delete-customer" data-id="${cust.id}" title="Xóa"><i data-lucide="trash-2"></i></button>
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  },
+
+  // ─── Detail View ────────────────────────────────────────────────────────
+
+  _renderDetailView(customerId) {
+    const customer = ASMS.Store.getById('customers', customerId);
+    if (!customer) { this._detailCustomerId = null; return this.render(); }
+
+    const tasks     = this._getCustomerTasks(customerId);
+    const projects  = ASMS.Store.query('projects', p => p.customerId === customerId);
+    const invoices  = ASMS.Store.query('invoices', inv => inv.customerId === customerId);
+    const employees = ASMS.Store.getAll('employees');
+    const staff     = this._getCustomerStaff(customerId);
+    const laborCost = this._getCustomerLaborCost(customerId);
+
+    const totalRevenue  = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + (i.amount||0), 0);
+    const totalExpenses = ASMS.Store.query('expenses', e => e.customerId === customerId).reduce((s, e) => s + (e.amount||0), 0);
+    const profit = totalRevenue - totalExpenses - laborCost;
+
+    const tabs = [
+      { id: 'info',      label: 'Thông tin',      icon: 'info' },
+      { id: 'contracts', label: 'Hợp đồng',       icon: 'file-signature' },
+      { id: 'services',  label: 'Dịch vụ',        icon: 'briefcase' },
+      { id: 'projects',  label: 'Dự án',          icon: 'folder-open' },
+      { id: 'staff',     label: 'Nhân sự',        icon: 'users' },
+      { id: 'costs',     label: 'Chi phí',        icon: 'receipt' },
+      { id: 'analytics', label: 'Phân tích',      icon: 'bar-chart-2' },
+    ];
+
+    return `
+      <div class="page-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+          <button class="btn btn--secondary btn--sm" id="btn-back-to-list">
+            <i data-lucide="arrow-left"></i> Quay lại
+          </button>
+          <h1 style="margin-top:8px"><i data-lucide="building-2"></i> ${ASMS.Utils.escapeHtml(customer.companyName)}
+            ${customer.shortName ? `<span style="font-size:0.65em;font-weight:400;color:var(--color-text-tertiary);margin-left:8px;">(${ASMS.Utils.escapeHtml(customer.shortName)})</span>` : ''}
+          </h1>
+          <p>Mã KH: <strong>${ASMS.Utils.escapeHtml(customer.id)}</strong> · MST: ${ASMS.Utils.escapeHtml(customer.taxCode || 'N/A')}
+            · ${this._getStatusBadge(customer.status||'active')}
+            ${customer.businessStatus ? ' · ' + this._getBusinessStatusBadge(customer.businessStatus) : ''}
+          </p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn--secondary btn--sm btn-edit-customer" data-id="${customer.id}">
+            <i data-lucide="pencil"></i> Chỉnh sửa
+          </button>
+        </div>
+      </div>
+
+      <div class="page-content">
+        <!-- KPI Cards -->
+        <div class="stats-grid" style="margin-bottom:16px;">
+          <div class="stat-card stat-card--success">
+            <div class="stat-card__icon"><i data-lucide="trending-up"></i></div>
+            <div class="stat-card__value">${ASMS.Utils.formatCurrency(totalRevenue)}</div>
+            <div class="stat-card__label">Tổng doanh thu</div>
+          </div>
+          <div class="stat-card stat-card--danger">
+            <div class="stat-card__icon"><i data-lucide="users"></i></div>
+            <div class="stat-card__value">${ASMS.Utils.formatCurrency(laborCost)}</div>
+            <div class="stat-card__label">Chi phí nhân sự (${staff.length} NS)</div>
+          </div>
+          <div class="stat-card stat-card--warning">
+            <div class="stat-card__icon"><i data-lucide="trending-down"></i></div>
+            <div class="stat-card__value">${ASMS.Utils.formatCurrency(totalExpenses)}</div>
+            <div class="stat-card__label">Chi phí khác</div>
+          </div>
+          <div class="stat-card ${profit >= 0 ? 'stat-card--info' : 'stat-card--danger'}">
+            <div class="stat-card__icon"><i data-lucide="wallet"></i></div>
+            <div class="stat-card__value">${ASMS.Utils.formatCurrency(profit)}</div>
+            <div class="stat-card__label">Lợi nhuận ước tính</div>
+          </div>
+          <div class="stat-card stat-card--info">
+            <div class="stat-card__icon"><i data-lucide="clipboard-list"></i></div>
+            <div class="stat-card__value">${tasks.length}</div>
+            <div class="stat-card__label">Tổng công việc</div>
+          </div>
+          <div class="stat-card stat-card--info">
+            <div class="stat-card__icon"><i data-lucide="folder-open"></i></div>
+            <div class="stat-card__value">${projects.length}</div>
+            <div class="stat-card__label">Dự án</div>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs" style="flex-wrap:wrap;">
+          ${tabs.map(t => `
+            <button class="tab-btn ${this._detailTab === t.id ? 'tab-btn--active' : ''}" data-tab="${t.id}">
+              <i data-lucide="${t.icon}" style="width:13px;height:13px;"></i> ${t.label}
+            </button>`).join('')}
+        </div>
+
+        ${tabs.map(t => `
+          <div class="tab-content ${this._detailTab === t.id ? 'tab-content--active' : ''}" id="tab-${t.id}" style="display:${this._detailTab === t.id ? 'block' : 'none'}">
+            ${this['_renderTab' + t.id.charAt(0).toUpperCase() + t.id.slice(1)](customer, { tasks, projects, invoices, employees, staff, laborCost })}
+          </div>`).join('')}
+      </div>`;
+  },
+
+  // ─── Tab: Thông tin ─────────────────────────────────────────────────────
+
+  _renderTabInfo(customer) {
+    return `
+      <div class="detail-info-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+        <!-- Thông tin chung -->
+        <div class="detail-info-card">
+          <h4><i data-lucide="building-2"></i> Thông tin doanh nghiệp</h4>
+          <div class="detail-info-rows">
+            ${[
+              ['Tên công ty',      customer.companyName],
+              ['Tên viết tắt',    customer.shortName || '—'],
+              ['Mã số thuế',      customer.taxCode || '—'],
+              ['Địa chỉ',         customer.address || '—'],
+              ['Văn phòng QL',    customer.managingOffice || '—'],
+              ['Trạng thái HĐ',   this._getStatusBadge(customer.status || 'active')],
+              ['Trạng thái DN',   this._getBusinessStatusBadge(customer.businessStatus || 'operating')],
+              ['Phí hàng tháng',  `<strong style="color:var(--color-success)">${customer.monthlyFee ? ASMS.Utils.formatCurrency(customer.monthlyFee) : '—'}</strong>`],
+              ['Ngày bắt đầu HĐ', customer.contractStart ? ASMS.Utils.formatDate(customer.contractStart) : '—'],
+              ['Ngày kết thúc HĐ',customer.contractEnd ? ASMS.Utils.formatDate(customer.contractEnd) : '—'],
+            ].map(([l,v]) => `
+              <div class="detail-info-row">
+                <span class="detail-info-row__label">${l}</span>
+                <span class="detail-info-row__value">${v}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <!-- Liên lạc -->
+        <div class="detail-info-card">
+          <h4><i data-lucide="phone"></i> Thông tin liên lạc</h4>
+          <div class="detail-info-rows">
+            ${[
+              ['Người liên hệ', customer.contactPerson || '—'],
+              ['Chức vụ',       customer.contactTitle || '—'],
+              ['Email',         customer.contactEmail ? `<a href="mailto:${ASMS.Utils.escapeHtml(customer.contactEmail)}" style="color:var(--color-accent);">${ASMS.Utils.escapeHtml(customer.contactEmail)}</a>` : '—'],
+              ['Điện thoại',    customer.contactPhone ? `<a href="tel:${ASMS.Utils.escapeHtml(customer.contactPhone)}" style="color:var(--color-accent);">${ASMS.Utils.escapeHtml(customer.contactPhone)}</a>` : '—'],
+              ['Người LH phụ',  customer.contact2Person || '—'],
+              ['Email phụ',     customer.contact2Email || '—'],
+              ['ĐT phụ',        customer.contact2Phone || '—'],
+            ].map(([l,v]) => `
+              <div class="detail-info-row">
+                <span class="detail-info-row__label">${l}</span>
+                <span class="detail-info-row__value">${v}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      ${customer.notes ? `
+        <div class="detail-info-card" style="margin-top:16px">
+          <h4><i data-lucide="file-text"></i> Ghi chú / Mô tả</h4>
+          <p style="padding:10px 12px;color:var(--color-text-secondary);white-space:pre-wrap;font-size:0.85rem;">${ASMS.Utils.escapeHtml(customer.notes)}</p>
+        </div>` : ''}`;
+  },
+
+  // ─── Tab: Hợp đồng ──────────────────────────────────────────────────────
+
+  _renderTabContracts(customer) {
+    const contracts = customer.contracts || [];
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div style="font-size:0.85rem;font-weight:600;color:var(--color-text-secondary);">
+          ${contracts.length} hợp đồng
+        </div>
+        <button class="btn btn--primary btn--sm" id="btn-add-contract" data-cust-id="${customer.id}">
+          <i data-lucide="plus"></i> Thêm hợp đồng
+        </button>
+      </div>
+      ${contracts.length === 0 ? `
+        <div class="empty-state">
+          <div class="empty-state__icon"><i data-lucide="file-signature"></i></div>
+          <div class="empty-state__title">Chưa có hợp đồng</div>
+          <div class="empty-state__text">Thêm hợp đồng để theo dõi lịch sử và thay đổi</div>
+        </div>` : `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${contracts.map(ct => `
+            <div class="detail-info-card" style="border-left:3px solid ${ct.status==='active'?'var(--color-success)':ct.status==='expired'?'var(--color-warning)':'var(--color-danger)'};">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <div style="font-weight:700;font-size:0.9rem;">${ASMS.Utils.escapeHtml(ct.name || 'Hợp đồng')}</div>
+                  <div style="font-size:0.75rem;color:var(--color-text-tertiary);">Số HĐ: ${ASMS.Utils.escapeHtml(ct.number || '—')} · Loại: ${ASMS.Utils.escapeHtml(ct.type || '—')}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  ${this._getContractStatusBadge(ct.status)}
+                  <button class="btn btn--sm btn--icon btn-edit-contract" data-cust-id="${customer.id}" data-contract-id="${ct.id}" title="Sửa"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>
+                  <button class="btn btn--sm btn--icon btn--danger btn-delete-contract" data-cust-id="${customer.id}" data-contract-id="${ct.id}" title="Xóa"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px;">
+                ${[
+                  ['Giá trị HĐ', ct.value ? ASMS.Utils.formatCurrency(ct.value) : '—'],
+                  ['Bắt đầu',    ct.startDate ? ASMS.Utils.formatDate(ct.startDate) : '—'],
+                  ['Kết thúc',   ct.endDate   ? ASMS.Utils.formatDate(ct.endDate)   : '—'],
+                  ['Ký ngày',    ct.signDate  ? ASMS.Utils.formatDate(ct.signDate)  : '—'],
+                ].map(([l,v]) => `
+                  <div style="background:var(--color-bg-tertiary);border-radius:6px;padding:6px 10px;">
+                    <div style="font-size:0.65rem;color:var(--color-text-tertiary);font-weight:700;text-transform:uppercase;">${l}</div>
+                    <div style="font-size:0.78rem;font-weight:600;">${v}</div>
+                  </div>`).join('')}
+              </div>
+              ${ct.notes ? `<p style="margin-top:8px;font-size:0.78rem;color:var(--color-text-secondary);font-style:italic;">${ASMS.Utils.escapeHtml(ct.notes)}</p>` : ''}
+              ${(ct.amendments||[]).length > 0 ? `
+                <details style="margin-top:10px;">
+                  <summary style="font-size:0.75rem;font-weight:700;color:var(--color-accent);cursor:pointer;list-style:none;">
+                    🔄 ${ct.amendments.length} lần thay đổi phụ lục
+                  </summary>
+                  <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+                    ${ct.amendments.map(am => `
+                      <div style="padding:6px 10px;background:var(--color-bg-tertiary);border-radius:6px;font-size:0.75rem;">
+                        <span style="font-weight:700;">${ASMS.Utils.formatDate(am.date)}</span> —
+                        <span style="color:var(--color-text-secondary);">${ASMS.Utils.escapeHtml(am.description)}</span>
+                        ${am.value ? `<span style="color:var(--color-success);font-weight:600;"> → ${ASMS.Utils.formatCurrency(am.value)}</span>` : ''}
+                      </div>`).join('')}
+                  </div>
+                </details>` : ''}
+            </div>`).join('')}
+        </div>`}`;
+  },
+
+  // ─── Tab: Dịch vụ ───────────────────────────────────────────────────────
+
+  _renderTabServices(customer, { tasks }) {
+    const categories = ASMS.Store.getAll('categories');
+    const getCatName = id => (categories.find(c => c.id === id) || {}).name || id;
+
+    const byService = {};
+    tasks.forEach(t => {
+      if (!t.serviceType) return;
+      if (!byService[t.serviceType]) byService[t.serviceType] = { tasks: [], done: 0, revenue: 0 };
+      byService[t.serviceType].tasks.push(t);
+      if (t.status === 'completed') byService[t.serviceType].done++;
+    });
+
+    const invoices = ASMS.Store.query('invoices', inv => inv.customerId === customer.id && inv.status === 'paid');
+    const contractServices = (customer.services || []);
+
+    return `
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-bottom:20px;">
+        ${Object.entries(byService).map(([svcId, data]) => {
+          const total = data.tasks.length;
+          const pct = total > 0 ? Math.round(data.done / total * 100) : 0;
+          return `
+            <div class="detail-info-card" style="padding:14px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+                <div style="width:32px;height:32px;border-radius:8px;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;">
+                  <i data-lucide="briefcase" style="width:16px;height:16px;color:var(--color-accent);"></i>
+                </div>
+                <div>
+                  <div style="font-weight:700;font-size:0.85rem;">${ASMS.Utils.escapeHtml(getCatName(svcId))}</div>
+                  <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${total} công việc</div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-bottom:4px;">
+                <span>Hoàn thành</span>
+                <span style="font-weight:700;color:var(--color-success);">${data.done}/${total} (${pct}%)</span>
+              </div>
+              <div style="height:6px;background:var(--color-border);border-radius:3px;overflow:hidden;">
+                <div style="height:100%;width:${pct}%;background:var(--color-success);border-radius:3px;transition:width 0.3s;"></div>
+              </div>
+            </div>`;
+        }).join('') || `
+          <div class="empty-state" style="grid-column:1/-1;">
+            <div class="empty-state__icon"><i data-lucide="briefcase"></i></div>
+            <div class="empty-state__title">Chưa có dịch vụ nào</div>
+          </div>`}
+      </div>
+      ${contractServices.length > 0 ? `
+        <div class="detail-info-card">
+          <h4><i data-lucide="list"></i> Dịch vụ đăng ký theo hợp đồng</h4>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;">
+            ${contractServices.map(s => `
+              <span style="padding:4px 12px;border-radius:12px;background:var(--color-accent-bg);color:var(--color-accent);font-size:0.78rem;font-weight:600;">
+                ${ASMS.Utils.escapeHtml(s)}
+              </span>`).join('')}
+          </div>
+        </div>` : ''}`;
+  },
+
+  // ─── Tab: Dự án ─────────────────────────────────────────────────────────
+
+  _renderTabProjects(customer, { projects, tasks }) {
+    if (projects.length === 0) return `
+      <div class="empty-state">
+        <div class="empty-state__icon"><i data-lucide="folder-open"></i></div>
+        <div class="empty-state__title">Chưa có dự án nào</div>
+        <div class="empty-state__text">Các dự án liên kết với khách hàng này sẽ hiển thị ở đây</div>
+      </div>`;
+
+    return `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tên dự án</th>
+            <th>Quản lý</th>
+            <th style="text-align:center">Công việc</th>
+            <th style="text-align:center">Tiến độ</th>
+            <th>Deadline</th>
+            <th>Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${projects.map(p => {
+            const employees = ASMS.Store.getAll('employees');
+            const mgr = employees.find(e => e.id === p.managerId);
+            const pTasks = tasks.filter(t => t.projectId === p.id);
+            const done = pTasks.filter(t => t.status === 'completed').length;
+            const pct = pTasks.length > 0 ? Math.round(done / pTasks.length * 100) : 0;
+            const now = new Date();
+            const isOverdue = p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now;
+            const stBadge = p.status === 'completed'
+              ? '<span class="badge badge--success">Hoàn thành</span>'
+              : isOverdue ? '<span class="badge badge--danger">Trễ hạn</span>'
+              : '<span class="badge badge--info">Đang thực hiện</span>';
+            return `
+              <tr>
+                <td><strong>${ASMS.Utils.escapeHtml(p.name)}</strong></td>
+                <td>${mgr ? ASMS.Utils.escapeHtml(mgr.fullName) : '—'}</td>
+                <td style="text-align:center">${done}/${pTasks.length}</td>
+                <td style="text-align:center;">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="flex:1;height:6px;background:var(--color-border);border-radius:3px;overflow:hidden;min-width:60px;">
+                      <div style="height:100%;width:${pct}%;background:var(--color-success);border-radius:3px;"></div>
+                    </div>
+                    <span style="font-size:0.72rem;font-weight:600;">${pct}%</span>
+                  </div>
+                </td>
+                <td style="color:${isOverdue?'var(--color-danger)':'inherit'}">${p.dueDate ? ASMS.Utils.formatDate(p.dueDate) : '—'}</td>
+                <td>${stBadge}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  },
+
+  // ─── Tab: Nhân sự ───────────────────────────────────────────────────────
+
+  _renderTabStaff(customer, { tasks, staff }) {
+    if (staff.length === 0) return `
+      <div class="empty-state">
+        <div class="empty-state__icon"><i data-lucide="users"></i></div>
+        <div class="empty-state__title">Chưa có nhân sự phụ trách</div>
+        <div class="empty-state__text">Nhân sự được giao công việc cho khách hàng này sẽ hiển thị ở đây</div>
+      </div>`;
+
+    const DEFAULT_HOURLY = 150000;
+    return `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Nhân sự</th>
+            <th>Chức vụ / Phòng ban</th>
+            <th style="text-align:center">Công việc</th>
+            <th style="text-align:center">Đang làm</th>
+            <th style="text-align:right">Giờ thực tế</th>
+            <th style="text-align:right">Chi phí NS (ước tính)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${staff.map(emp => {
+            const empTasks  = tasks.filter(t => t.assigneeId === emp.id);
+            const active    = empTasks.filter(t => t.status !== 'completed').length;
+            const totalHrs  = empTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+            const hourly    = emp.salaryBase ? Math.round(emp.salaryBase / 160) : DEFAULT_HOURLY;
+            const cost      = totalHrs * hourly;
+            return `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    ${ASMS.Utils.getAvatarHtml ? ASMS.Utils.getAvatarHtml(emp.fullName, 28) : `<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:var(--color-accent);">${(emp.fullName||'?').charAt(0)}</div>`}
+                    <div>
+                      <div style="font-weight:600;font-size:0.82rem;">${ASMS.Utils.escapeHtml(emp.fullName)}</div>
+                      <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(emp.id)}</div>
+                    </div>
+                  </div>
+                </td>
+                <td style="font-size:0.78rem;">${ASMS.Utils.escapeHtml(emp.position || '—')} / ${ASMS.Utils.escapeHtml(emp.department || '—')}</td>
+                <td style="text-align:center;font-weight:600;">${empTasks.length}</td>
+                <td style="text-align:center;">
+                  <span class="badge ${active > 0 ? 'badge--info' : 'badge--success'}">${active}</span>
+                </td>
+                <td style="text-align:right;font-weight:600;">${totalHrs.toFixed(1)} h</td>
+                <td style="text-align:right;color:var(--color-danger);font-weight:600;">${ASMS.Utils.formatCurrency(cost)}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+        <tfoot>
+          <tr style="font-weight:700;background:var(--color-bg-tertiary);">
+            <td colspan="4">Tổng cộng</td>
+            <td style="text-align:right;">${tasks.reduce((s,t)=>s+(t.actualHours||0),0).toFixed(1)} h</td>
+            <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(this._getCustomerLaborCost(customer.id))}</td>
+          </tr>
+        </tfoot>
+      </table>`;
+  },
+
+  // ─── Tab: Chi phí ───────────────────────────────────────────────────────
+
+  _renderTabCosts(customer, { invoices, laborCost }) {
+    const expenses = ASMS.Store.query('expenses', e => e.customerId === customer.id);
+    const totalRevenue  = invoices.filter(i => i.status === 'paid').reduce((s,i) => s+(i.amount||0), 0);
+    const totalExpenses = expenses.reduce((s,e) => s+(e.amount||0), 0);
+    const profit = totalRevenue - totalExpenses - laborCost;
+
+    return `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px;">
+        ${[
+          ['Doanh thu', totalRevenue, 'trending-up', 'var(--color-success)'],
+          ['Chi phí NS', laborCost, 'users', 'var(--color-danger)'],
+          ['Chi phí khác', totalExpenses, 'receipt', 'var(--color-warning)'],
+          ['Lợi nhuận', profit, 'wallet', profit>=0?'var(--color-success)':'var(--color-danger)'],
+        ].map(([l,v,icon,color]) => `
+          <div style="background:var(--color-card-bg);border-radius:10px;border:1px solid var(--color-border);padding:14px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+              <i data-lucide="${icon}" style="width:14px;height:14px;color:${color};"></i>
+              <span style="font-size:0.7rem;text-transform:uppercase;font-weight:700;color:var(--color-text-tertiary);">${l}</span>
+            </div>
+            <div style="font-size:1.1rem;font-weight:800;color:${color};">${ASMS.Utils.formatCurrency(v)}</div>
+          </div>`).join('')}
+      </div>
+
+      <!-- Hóa đơn -->
+      <div class="detail-info-card" style="margin-bottom:16px;">
+        <h4><i data-lucide="file-text"></i> Hóa đơn / Doanh thu</h4>
+        ${invoices.length === 0 ? '<p style="padding:10px;color:var(--color-text-tertiary);font-size:0.82rem;">Chưa có hóa đơn nào</p>' : `
+          <table class="data-table">
+            <thead><tr><th>Mã HĐ</th><th style="text-align:right">Số tiền</th><th>Ngày phát hành</th><th>Hạn TT</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+              ${invoices.sort((a,b)=>new Date(b.issueDate)-new Date(a.issueDate)).map(inv => {
+                const stm = {paid:{cls:'badge--success',l:'Đã thanh toán'},unpaid:{cls:'badge--warning',l:'Chưa thanh toán'},overdue:{cls:'badge--danger',l:'Quá hạn'}};
+                const s = stm[inv.status]||{cls:'',l:inv.status};
+                return `<tr>
+                  <td><code>${ASMS.Utils.escapeHtml(inv.id)}</code></td>
+                  <td style="text-align:right;font-weight:600;">${ASMS.Utils.formatCurrency(inv.amount)}</td>
+                  <td>${ASMS.Utils.formatDate(inv.issueDate)}</td>
+                  <td>${inv.dueDate?ASMS.Utils.formatDate(inv.dueDate):'—'}</td>
+                  <td><span class="badge ${s.cls}">${s.l}</span></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`}
+      </div>
+
+      <!-- Chi phí khác -->
+      <div class="detail-info-card">
+        <h4><i data-lucide="receipt"></i> Chi phí phát sinh khác</h4>
+        ${expenses.length === 0 ? '<p style="padding:10px;color:var(--color-text-tertiary);font-size:0.82rem;">Chưa có chi phí phát sinh nào</p>' : `
+          <table class="data-table">
+            <thead><tr><th>Mô tả</th><th>Danh mục</th><th style="text-align:right">Số tiền</th><th>Ngày</th></tr></thead>
+            <tbody>
+              ${expenses.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).map(exp => `
+                <tr>
+                  <td>${ASMS.Utils.escapeHtml(exp.description||'—')}</td>
+                  <td>${ASMS.Utils.escapeHtml(exp.category||'—')}</td>
+                  <td style="text-align:right;font-weight:600;color:var(--color-danger);">${ASMS.Utils.formatCurrency(exp.amount)}</td>
+                  <td>${exp.date?ASMS.Utils.formatDate(exp.date):'—'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>`}
+      </div>`;
+  },
+
+  // ─── Tab: Phân tích ─────────────────────────────────────────────────────
+
+  _renderTabAnalytics(customer, { tasks, invoices }) {
+    const now = new Date();
+    const totalT   = tasks.length;
+    const doneT    = tasks.filter(t => t.status === 'completed').length;
+    const overdueT = tasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now).length;
+    const compRate = totalT > 0 ? Math.round(doneT / totalT * 100) : 0;
+
+    // Revenue trend last 6 months
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const mS = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const mE = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+      const rev = invoices.filter(inv => {
+        const d = new Date(inv.issueDate);
+        return inv.status === 'paid' && d >= mS && d <= mE;
+      }).reduce((s,inv) => s + (inv.amount||0), 0);
+      months.push({ label: `T${mS.getMonth()+1}`, value: rev });
+    }
+    const maxRev = Math.max(...months.map(m => m.value), 1);
+
+    // Task status breakdown
+    const statusGroups = {
+      pending:     { l: 'Chờ làm',       c: '#94a3b8', count: 0 },
+      in_progress: { l: 'Đang làm',      c: '#f59e0b', count: 0 },
+      review:      { l: 'Chờ duyệt',     c: '#8b5cf6', count: 0 },
+      completed:   { l: 'Hoàn thành',    c: '#22c55e', count: 0 },
+    };
+    tasks.forEach(t => { if (statusGroups[t.status]) statusGroups[t.status].count++; });
+
+    // Tasks approaching deadline (next 7 days)
+    const soon = tasks.filter(t => {
+      if (t.status === 'completed' || !t.dueDate) return false;
+      const d = new Date(t.dueDate); d.setHours(0,0,0,0);
+      const diff = Math.ceil((d - now) / 86400000);
+      return diff >= 0 && diff <= 7;
+    });
+
+    return `
+      <!-- KPI tóm tắt -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px;">
+        ${[
+          ['Tổng công việc', totalT, '#3b82f6', 'clipboard-list'],
+          ['Hoàn thành', doneT, '#22c55e', 'check-circle'],
+          ['Trễ hạn', overdueT, '#ef4444', 'alert-circle'],
+          ['Tỷ lệ HT', compRate + '%', '#f59e0b', 'trending-up'],
+        ].map(([l,v,color,icon]) => `
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px;text-align:center;">
+            <i data-lucide="${icon}" style="width:20px;height:20px;color:${color};margin-bottom:6px;"></i>
+            <div style="font-size:1.4rem;font-weight:800;color:${color};">${v}</div>
+            <div style="font-size:0.7rem;color:var(--color-text-tertiary);font-weight:600;text-transform:uppercase;">${l}</div>
+          </div>`).join('')}
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;flex-wrap:wrap;">
+        <!-- Revenue trend -->
+        <div class="detail-info-card">
+          <h4><i data-lucide="bar-chart-2"></i> Doanh thu 6 tháng gần nhất</h4>
+          <div style="display:flex;align-items:flex-end;gap:6px;height:80px;padding:8px 0;">
+            ${months.map(m => {
+              const h = maxRev > 0 ? Math.max(Math.round((m.value / maxRev) * 70), 4) : 4;
+              return `
+                <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">
+                  <div title="${ASMS.Utils.formatCurrency(m.value)}" style="width:100%;height:${h}px;background:var(--color-accent);border-radius:3px 3px 0 0;opacity:${m.value>0?1:0.2};transition:height 0.3s;"></div>
+                  <div style="font-size:0.65rem;color:var(--color-text-tertiary);white-space:nowrap;">${m.label}</div>
+                </div>`;
+            }).join('')}
+          </div>
+          <div style="text-align:right;font-size:0.72rem;color:var(--color-text-tertiary);">Tổng: ${ASMS.Utils.formatCurrency(months.reduce((s,m)=>s+m.value,0))}</div>
+        </div>
+
+        <!-- Task breakdown -->
+        <div class="detail-info-card">
+          <h4><i data-lucide="pie-chart"></i> Phân bổ công việc theo trạng thái</h4>
+          <div style="display:flex;flex-direction:column;gap:8px;padding:4px 0;">
+            ${Object.values(statusGroups).map(g => {
+              const pct = totalT > 0 ? Math.round(g.count / totalT * 100) : 0;
+              return `
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:3px;">
+                    <span style="color:${g.c};font-weight:600;">${g.l}</span>
+                    <span>${g.count} (${pct}%)</span>
+                  </div>
+                  <div style="height:6px;background:var(--color-border);border-radius:3px;overflow:hidden;">
+                    <div style="height:100%;width:${pct}%;background:${g.c};border-radius:3px;transition:width 0.4s;"></div>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Sắp đến hạn -->
+      ${soon.length > 0 ? `
+        <div class="detail-info-card" style="margin-top:16px;border-left:3px solid var(--color-warning);">
+          <h4><i data-lucide="clock"></i> Công việc sắp đến hạn (7 ngày tới)</h4>
+          <div style="display:flex;flex-direction:column;gap:6px;padding:4px 0;">
+            ${soon.map(t => {
+              const employees = ASMS.Store.getAll('employees');
+              const emp = employees.find(e => e.id === t.assigneeId);
+              const diff = Math.ceil((new Date(t.dueDate) - now) / 86400000);
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:var(--color-bg-tertiary);border-radius:6px;">
+                  <div>
+                    <div style="font-size:0.82rem;font-weight:600;">${ASMS.Utils.escapeHtml(t.title)}</div>
+                    <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${emp ? emp.fullName : '—'}</div>
+                  </div>
+                  <span class="badge badge--warning">${diff === 0 ? 'Hôm nay' : `Còn ${diff} ngày`}</span>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>` : ''}`;
+  },
+
+  // ─── Events ─────────────────────────────────────────────────────────────
+
+  _bindEvents() {
+    this._bindPageButtons();
+    this._bindFilters();
+    this._bindContentEvents();  // registers document click handler ONCE
+    this._bindTabs();
+  },
+
+  _bindFilters() {
+    const si = document.getElementById('cust-filter-search');
+    if (si) si.addEventListener('input', ASMS.Utils.debounce(e => { this._filters.search = e.target.value; this._refreshTable(); }, 300));
+    const ss = document.getElementById('cust-filter-status');
+    if (ss) ss.addEventListener('change', e => { this._filters.status = e.target.value; this._refreshTable(); });
+  },
+
+  _bindContentEvents() {
+    // Remove any previously registered handler before adding a new one
+    if (this._clickHandler) {
+      document.removeEventListener('click', this._clickHandler);
+    }
+
+    this._clickHandler = (e) => {
+      // View customer (company name link)
+      const viewLink = e.target.closest('.link-view-customer');
+      if (viewLink) {
+        e.preventDefault();
+        this._detailCustomerId = viewLink.dataset.id;
+        this._reRenderPage();
+        return;
+      }
+
+      // View button (eye icon)
+      const viewBtn = e.target.closest('.btn-view-customer');
+      if (viewBtn) {
+        this._detailCustomerId = viewBtn.dataset.id;
+        this._reRenderPage();
+        return;
+      }
+
+      // Edit customer
+      const editBtn = e.target.closest('.btn-edit-customer');
+      if (editBtn) { this._showCustomerModal(editBtn.dataset.id); return; }
+
+      // Delete customer
+      const deleteBtn = e.target.closest('.btn-delete-customer');
+      if (deleteBtn) { this._deleteCustomer(deleteBtn.dataset.id); return; }
+
+      // Contract actions
+      const addCtBtn = e.target.closest('#btn-add-contract');
+      if (addCtBtn) { this._showContractModal(addCtBtn.dataset.custId); return; }
+
+      const editCtBtn = e.target.closest('.btn-edit-contract');
+      if (editCtBtn) { this._showContractModal(editCtBtn.dataset.custId, editCtBtn.dataset.contractId); return; }
+
+      const delCtBtn = e.target.closest('.btn-delete-contract');
+      if (delCtBtn) { this._deleteContract(delCtBtn.dataset.custId, delCtBtn.dataset.contractId); return; }
+
+      // Sort columns (list view)
+      const sortTh = e.target.closest('.sortable');
+      if (sortTh && sortTh.closest('#customers-table-container')) {
+        const field = sortTh.dataset.sort;
+        if (this._sortField === field) this._sortDir = this._sortDir === 'asc' ? 'desc' : 'asc';
+        else { this._sortField = field; this._sortDir = 'asc'; }
+        this._refreshTable();
+        return;
+      }
+
+      // Click on table row (not button/link) → open detail
+      const tr = e.target.closest('tr');
+      if (tr && tr.closest('#customers-table-container') && !e.target.closest('button') && !e.target.closest('a')) {
+        const vl = tr.querySelector('.link-view-customer');
+        if (vl) {
+          e.preventDefault();
+          this._detailCustomerId = vl.dataset.id;
+          this._reRenderPage();
+        }
+      }
+    };
+
+    document.addEventListener('click', this._clickHandler);
+  },
+
+  _bindTabs() {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const tabId = e.target.closest('.tab-btn').dataset.tab;
+        this._detailTab = tabId;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-btn--active'));
+        e.target.closest('.tab-btn').classList.add('tab-btn--active');
+        document.querySelectorAll('.tab-content').forEach(tc => { tc.style.display = 'none'; tc.classList.remove('tab-content--active'); });
+        const active = document.getElementById('tab-' + tabId);
+        if (active) { active.style.display = 'block'; active.classList.add('tab-content--active'); }
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      });
+    });
+  },
+
+  _refreshTable() {
+    const c = document.getElementById('customers-table-container');
+    if (!c) return;
+    c.innerHTML = this._renderTable();
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  },
+
+  _reRenderPage() {
+    const app = document.getElementById('app-content');
+    if (!app) return;
+    try {
+      app.innerHTML = this.render();
+      // Re-wire only what changes with each render (tabs, filters, buttons)
+      // Do NOT call this.init() again — the document click handler is already live
+      this._bindFilters();
+      this._bindTabs();
+      this._bindPageButtons();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    } catch (err) {
+      console.error('[Customers] Render error:', err);
+      ASMS.Utils.showNotification('Lỗi hiển thị: ' + err.message, 'error');
+    }
+  },
+
+  // Wire buttons that change between list/detail views
+  _bindPageButtons() {
+    document.getElementById('btn-add-customer')?.addEventListener('click', () => this._showCustomerModal());
+    document.getElementById('btn-export-customers')?.addEventListener('click', () => this._exportCustomers());
+    document.getElementById('btn-back-to-list')?.addEventListener('click', () => {
+      this._detailCustomerId = null; this._detailTab = 'info'; this._reRenderPage();
+    });
+    document.getElementById('btn-add-contract')?.addEventListener('click', (e) => {
+      this._showContractModal(e.currentTarget.dataset.custId);
+    });
+  },
+
+  // ─── Customer Modal ──────────────────────────────────────────────────────
+
+  _showCustomerModal(customerId) {
+    const isEdit = !!customerId;
+    const c = isEdit ? (ASMS.Store.getById('customers', customerId) || {}) : {};
+
+    const content = `
+      <form id="customer-form">
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin-bottom:12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          📋 Thông tin doanh nghiệp
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:2">
+            <label class="form-label">Tên công ty <span style="color:red">*</span></label>
+            <input type="text" class="form-input" id="cust-companyName" value="${ASMS.Utils.escapeHtml(c.companyName||'')}" placeholder="VD: Công ty TNHH ABC" required>
+          </div>
+          <div class="form-group" style="flex:1">
+            <label class="form-label">Tên viết tắt</label>
+            <input type="text" class="form-input" id="cust-shortName" value="${ASMS.Utils.escapeHtml(c.shortName||'')}" placeholder="VD: ABC">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Mã số thuế</label>
+            <input type="text" class="form-input" id="cust-taxCode" value="${ASMS.Utils.escapeHtml(c.taxCode||'')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Văn phòng / Chi nhánh quản lý</label>
+            <input type="text" class="form-input" id="cust-managingOffice" value="${ASMS.Utils.escapeHtml(c.managingOffice||'')}" placeholder="VD: Chi nhánh Hà Nội">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Địa chỉ</label>
+          <input type="text" class="form-input" id="cust-address" value="${ASMS.Utils.escapeHtml(c.address||'')}">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Trạng thái hợp đồng</label>
+            <select class="form-select" id="cust-status">
+              <option value="active"    ${(c.status==='active'   ||!c.status)?'selected':''}>Đang hoạt động</option>
+              <option value="inactive"  ${c.status==='inactive'  ?'selected':''}>Tạm ngưng</option>
+              <option value="suspended" ${c.status==='suspended' ?'selected':''}>Đã ngưng</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Trạng thái doanh nghiệp</label>
+            <select class="form-select" id="cust-businessStatus">
+              <option value="operating"  ${(c.businessStatus==='operating'||!c.businessStatus)?'selected':''}>Đang hoạt động</option>
+              <option value="suspended"  ${c.businessStatus==='suspended' ?'selected':''}>Tạm ngưng</option>
+              <option value="dissolved"  ${c.businessStatus==='dissolved' ?'selected':''}>Giải thể</option>
+              <option value="bankrupt"   ${c.businessStatus==='bankrupt'  ?'selected':''}>Phá sản</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:16px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          📞 Thông tin liên lạc
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Người liên hệ chính</label>
+            <input type="text" class="form-input" id="cust-contactPerson" value="${ASMS.Utils.escapeHtml(c.contactPerson||'')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chức vụ</label>
+            <input type="text" class="form-input" id="cust-contactTitle" value="${ASMS.Utils.escapeHtml(c.contactTitle||'')}" placeholder="VD: Giám đốc, Kế toán trưởng">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Email liên hệ</label>
+            <input type="email" class="form-input" id="cust-contactEmail" value="${ASMS.Utils.escapeHtml(c.contactEmail||'')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Điện thoại</label>
+            <input type="tel" class="form-input" id="cust-contactPhone" value="${ASMS.Utils.escapeHtml(c.contactPhone||'')}">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Người liên hệ phụ</label>
+            <input type="text" class="form-input" id="cust-contact2Person" value="${ASMS.Utils.escapeHtml(c.contact2Person||'')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email phụ</label>
+            <input type="email" class="form-input" id="cust-contact2Email" value="${ASMS.Utils.escapeHtml(c.contact2Email||'')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">ĐT phụ</label>
+            <input type="tel" class="form-input" id="cust-contact2Phone" value="${ASMS.Utils.escapeHtml(c.contact2Phone||'')}">
+          </div>
+        </div>
+
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:16px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          💼 Hợp đồng & Dịch vụ
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Phí hàng tháng (VNĐ)</label>
+            <input type="number" class="form-input" id="cust-monthlyFee" value="${c.monthlyFee||''}" min="0" step="100000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày bắt đầu HĐ</label>
+            <input type="date" class="form-input" id="cust-contractStart" value="${c.contractStart?c.contractStart.substring(0,10):''}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày kết thúc HĐ</label>
+            <input type="date" class="form-input" id="cust-contractEnd" value="${c.contractEnd?c.contractEnd.substring(0,10):''}">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Dịch vụ đăng ký (cách nhau bằng dấu phẩy)</label>
+          <input type="text" class="form-input" id="cust-services" value="${ASMS.Utils.escapeHtml((c.services||[]).join(', '))}" placeholder="VD: Kế toán, Thuế, Bảo hiểm">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Ghi chú / Mô tả</label>
+          <textarea class="form-textarea" id="cust-notes" rows="3" placeholder="Thông tin bổ sung về khách hàng...">${ASMS.Utils.escapeHtml(c.notes||'')}</textarea>
+        </div>
+      </form>`;
+
+    const modal = ASMS.Utils.createModal({
+      title: isEdit ? 'Chỉnh sửa khách hàng' : 'Thêm khách hàng mới',
+      content,
+      onSave: () => this._saveCustomer(customerId, modal),
+      onCancel: () => modal.hide()
+    });
+    modal.show();
+  },
+
+  _saveCustomer(customerId, modal) {
+    const g = id => document.getElementById(id);
+    const companyName = g('cust-companyName')?.value.trim();
+    if (!companyName) { ASMS.Utils.showNotification('Vui lòng nhập tên công ty', 'error'); return; }
+
+    const servicesStr = g('cust-services')?.value.trim();
+    const data = {
+      companyName,
+      shortName:       g('cust-shortName')?.value.trim() || '',
+      taxCode:         g('cust-taxCode')?.value.trim() || '',
+      managingOffice:  g('cust-managingOffice')?.value.trim() || '',
+      address:         g('cust-address')?.value.trim() || '',
+      status:          g('cust-status')?.value || 'active',
+      businessStatus:  g('cust-businessStatus')?.value || 'operating',
+      contactPerson:   g('cust-contactPerson')?.value.trim() || '',
+      contactTitle:    g('cust-contactTitle')?.value.trim() || '',
+      contactEmail:    g('cust-contactEmail')?.value.trim() || '',
+      contactPhone:    g('cust-contactPhone')?.value.trim() || '',
+      contact2Person:  g('cust-contact2Person')?.value.trim() || '',
+      contact2Email:   g('cust-contact2Email')?.value.trim() || '',
+      contact2Phone:   g('cust-contact2Phone')?.value.trim() || '',
+      monthlyFee:      parseFloat(g('cust-monthlyFee')?.value) || 0,
+      contractStart:   g('cust-contractStart')?.value || null,
+      contractEnd:     g('cust-contractEnd')?.value || null,
+      services:        servicesStr ? servicesStr.split(',').map(s => s.trim()).filter(Boolean) : [],
+      notes:           g('cust-notes')?.value.trim() || ''
+    };
+
+    if (customerId) {
+      ASMS.Store.update('customers', customerId, data);
+      ASMS.ActivityLog.log(`Cập nhật khách hàng "${data.companyName}"`, 'customer', { customerId, ...data });
+      ASMS.Utils.showNotification('Đã cập nhật khách hàng thành công', 'success');
+    } else {
+      const newC = ASMS.Store.add('customers', data);
+      ASMS.ActivityLog.log(`Thêm khách hàng mới "${data.companyName}"`, 'customer', { customerId: newC.id, ...data });
+      ASMS.Utils.showNotification('Đã thêm khách hàng mới thành công', 'success');
+    }
+    modal.hide();
+    if (this._detailCustomerId === customerId) this._reRenderPage();
+    else {
+      const se = document.getElementById('customer-stats');
+      if (se) se.innerHTML = this._renderStatCards();
+      this._refreshTable();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+  },
+
+  // ─── Contract Modal ──────────────────────────────────────────────────────
+
+  _showContractModal(customerId, contractId) {
+    const customer = ASMS.Store.getById('customers', customerId);
+    if (!customer) return;
+    const isEdit = !!contractId;
+    const contracts = customer.contracts || [];
+    const ct = isEdit ? (contracts.find(c => c.id === contractId) || {}) : {};
+
+    const amendHtml = (ct.amendments||[]).map((am, i) => `
+      <div class="form-row" style="background:var(--color-bg-tertiary);padding:8px;border-radius:6px;margin-bottom:6px;">
+        <div class="form-group" style="flex:1">
+          <input type="date" class="form-input form-input--sm" name="am-date-${i}" value="${am.date||''}">
+        </div>
+        <div class="form-group" style="flex:3">
+          <input type="text" class="form-input form-input--sm" name="am-desc-${i}" value="${ASMS.Utils.escapeHtml(am.description||'')}" placeholder="Mô tả thay đổi">
+        </div>
+        <div class="form-group" style="flex:1">
+          <input type="number" class="form-input form-input--sm" name="am-val-${i}" value="${am.value||''}" placeholder="Giá trị mới">
+        </div>
+        <button type="button" class="btn btn--sm btn--danger btn--icon rm-amendment" data-idx="${i}" style="flex-shrink:0;align-self:center;"><i data-lucide="x" style="width:12px;height:12px;"></i></button>
+      </div>`).join('');
+
+    const content = `
+      <form id="contract-form">
+        <div class="form-row">
+          <div class="form-group" style="flex:2">
+            <label class="form-label">Tên / Tiêu đề hợp đồng <span style="color:red">*</span></label>
+            <input type="text" class="form-input" id="ct-name" value="${ASMS.Utils.escapeHtml(ct.name||'')}" placeholder="VD: HĐ dịch vụ kế toán 2025">
+          </div>
+          <div class="form-group" style="flex:1">
+            <label class="form-label">Số hợp đồng</label>
+            <input type="text" class="form-input" id="ct-number" value="${ASMS.Utils.escapeHtml(ct.number||'')}">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Loại hợp đồng</label>
+            <input type="text" class="form-input" id="ct-type" value="${ASMS.Utils.escapeHtml(ct.type||'')}" placeholder="VD: Dịch vụ kế toán, Tư vấn thuế">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Trạng thái</label>
+            <select class="form-select" id="ct-status">
+              <option value="active"   ${(ct.status==='active'  ||!ct.status)?'selected':''}>Còn hiệu lực</option>
+              <option value="pending"  ${ct.status==='pending'  ?'selected':''}>Chờ ký</option>
+              <option value="expired"  ${ct.status==='expired'  ?'selected':''}>Hết hạn</option>
+              <option value="canceled" ${ct.status==='canceled' ?'selected':''}>Đã hủy</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Giá trị hợp đồng (VNĐ)</label>
+            <input type="number" class="form-input" id="ct-value" value="${ct.value||''}" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày ký</label>
+            <input type="date" class="form-input" id="ct-signDate" value="${ct.signDate||''}">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Ngày bắt đầu</label>
+            <input type="date" class="form-input" id="ct-startDate" value="${ct.startDate||''}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày kết thúc</label>
+            <input type="date" class="form-input" id="ct-endDate" value="${ct.endDate||''}">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Ghi chú</label>
+          <textarea class="form-textarea" id="ct-notes" rows="2">${ASMS.Utils.escapeHtml(ct.notes||'')}</textarea>
+        </div>
+
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:14px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          🔄 Lịch sử thay đổi / Phụ lục
+        </div>
+        <div id="amendments-list">${amendHtml}</div>
+        <button type="button" class="btn btn--secondary btn--sm" id="btn-add-amendment">
+          <i data-lucide="plus"></i> Thêm phụ lục
+        </button>
+      </form>`;
+
+    const modal = ASMS.Utils.createModal({
+      title: isEdit ? 'Chỉnh sửa hợp đồng' : 'Thêm hợp đồng mới',
+      content,
+      onSave: () => {
+        const name = document.getElementById('ct-name')?.value.trim();
+        if (!name) { ASMS.Utils.showNotification('Vui lòng nhập tên hợp đồng', 'warning'); return; }
+        const form = document.getElementById('contract-form');
+        const amRows = form.querySelectorAll('#amendments-list > div');
+        const amendments = [...amRows].map((_, i) => ({
+          date:        form.querySelector(`[name="am-date-${i}"]`)?.value || '',
+          description: form.querySelector(`[name="am-desc-${i}"]`)?.value.trim() || '',
+          value:       parseFloat(form.querySelector(`[name="am-val-${i}"]`)?.value) || 0,
+        })).filter(a => a.description || a.date);
+
+        const ctData = {
+          id:        ct.id || ASMS.Utils.generateId('CT'),
+          name,
+          number:    document.getElementById('ct-number')?.value.trim() || '',
+          type:      document.getElementById('ct-type')?.value.trim() || '',
+          status:    document.getElementById('ct-status')?.value || 'active',
+          value:     parseFloat(document.getElementById('ct-value')?.value) || 0,
+          signDate:  document.getElementById('ct-signDate')?.value || null,
+          startDate: document.getElementById('ct-startDate')?.value || null,
+          endDate:   document.getElementById('ct-endDate')?.value || null,
+          notes:     document.getElementById('ct-notes')?.value.trim() || '',
+          amendments
+        };
+
+        const updContracts = isEdit
+          ? contracts.map(c => c.id === contractId ? ctData : c)
+          : [...contracts, ctData];
+        ASMS.Store.update('customers', customerId, { contracts: updContracts });
+        ASMS.Utils.showNotification(isEdit ? 'Đã cập nhật hợp đồng' : 'Đã thêm hợp đồng mới', 'success');
+        modal.hide();
+        this._reRenderPage();
+      },
+      onCancel: () => modal.hide()
+    });
+    modal.show();
+
+    // Wire amendment buttons
+    document.getElementById('btn-add-amendment')?.addEventListener('click', () => {
+      const list = document.getElementById('amendments-list');
+      const idx = list.children.length;
+      const div = document.createElement('div');
+      div.className = 'form-row';
+      div.style.cssText = 'background:var(--color-bg-tertiary);padding:8px;border-radius:6px;margin-bottom:6px;';
+      div.innerHTML = `
+        <div class="form-group" style="flex:1"><input type="date" class="form-input form-input--sm" name="am-date-${idx}"></div>
+        <div class="form-group" style="flex:3"><input type="text" class="form-input form-input--sm" name="am-desc-${idx}" placeholder="Mô tả thay đổi"></div>
+        <div class="form-group" style="flex:1"><input type="number" class="form-input form-input--sm" name="am-val-${idx}" placeholder="Giá trị mới"></div>
+        <button type="button" class="btn btn--sm btn--danger btn--icon rm-amendment" data-idx="${idx}" style="flex-shrink:0;align-self:center;"><i data-lucide="x" style="width:12px;height:12px;"></i></button>`;
+      list.appendChild(div);
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [div] });
+    });
+
+    document.getElementById('amendments-list')?.addEventListener('click', e => {
+      const rm = e.target.closest('.rm-amendment');
+      if (rm) rm.closest('div.form-row').remove();
+    });
+  },
+
+  async _deleteContract(customerId, contractId) {
+    const customer = ASMS.Store.getById('customers', customerId);
+    if (!customer) return;
+    const ct = (customer.contracts||[]).find(c => c.id === contractId);
+    if (!ct) return;
+    const confirmed = await ASMS.Utils.showConfirm(`Xóa hợp đồng "${ct.name}"?`);
+    if (!confirmed) return;
+    const updated = (customer.contracts||[]).filter(c => c.id !== contractId);
+    ASMS.Store.update('customers', customerId, { contracts: updated });
+    ASMS.Utils.showNotification('Đã xóa hợp đồng', 'success');
+    this._reRenderPage();
+  },
+
+  // ─── Delete Customer ────────────────────────────────────────────────────
+
+  async _deleteCustomer(customerId) {
+    const customer = ASMS.Store.getById('customers', customerId);
+    if (!customer) return;
+    const relTasks    = ASMS.Store.query('tasks', t => t.customerId === customerId);
+    const relInvoices = ASMS.Store.query('invoices', inv => inv.customerId === customerId);
+    let msg = `Bạn có chắc muốn xóa khách hàng "${customer.companyName}"?`;
+    if (relTasks.length > 0 || relInvoices.length > 0)
+      msg += `\n\nKhách hàng có ${relTasks.length} công việc và ${relInvoices.length} hóa đơn liên quan.`;
+    const confirmed = await ASMS.Utils.showConfirm(msg);
+    if (!confirmed) return;
+    ASMS.Store.remove('customers', customerId);
+    ASMS.ActivityLog.log(`Xóa khách hàng "${customer.companyName}"`, 'customer', { customerId });
+    ASMS.Utils.showNotification('Đã xóa khách hàng thành công', 'success');
+    if (this._detailCustomerId === customerId) this._detailCustomerId = null;
+    this._reRenderPage();
+  },
+
+  // ─── Export ─────────────────────────────────────────────────────────────
+
+  _exportCustomers() {
+    const customers = this._getSortedCustomers(this._getFilteredCustomers());
+    const exportData = customers.map(c => ({
+      'Mã KH': c.id,
+      'Tên công ty': c.companyName,
+      'Tên viết tắt': c.shortName || '',
+      'MST': c.taxCode || '',
+      'Văn phòng QL': c.managingOffice || '',
+      'Địa chỉ': c.address || '',
+      'Người liên hệ': c.contactPerson || '',
+      'Chức vụ': c.contactTitle || '',
+      'Email': c.contactEmail || '',
+      'Điện thoại': c.contactPhone || '',
+      'Phí hàng tháng': c.monthlyFee || 0,
+      'Trạng thái HĐ': { active: 'Đang HĐ', inactive: 'Tạm ngưng', suspended: 'Đã ngưng' }[c.status] || 'Đang HĐ',
+      'Trạng thái DN': { operating: 'Đang HĐ', suspended: 'Tạm ngưng', dissolved: 'Giải thể', bankrupt: 'Phá sản' }[c.businessStatus] || 'Đang HĐ',
+      'Số nhân sự': this._getCustomerStaff(c.id).length,
+      'Chi phí NS': this._getCustomerLaborCost(c.id),
+      'Dịch vụ': (c.services || []).join(', ')
+    }));
+    const columns = [
+      { header: 'Mã KH',         key: 'Mã KH',         width: 10 },
+      { header: 'Tên công ty',   key: 'Tên công ty',   width: 28 },
+      { header: 'Tên viết tắt', key: 'Tên viết tắt', width: 14 },
+      { header: 'MST',           key: 'MST',           width: 14 },
+      { header: 'Văn phòng QL', key: 'Văn phòng QL', width: 20 },
+      { header: 'Địa chỉ',      key: 'Địa chỉ',      width: 28 },
+      { header: 'Người liên hệ',key: 'Người liên hệ',width: 18 },
+      { header: 'Chức vụ',      key: 'Chức vụ',      width: 16 },
+      { header: 'Email',         key: 'Email',         width: 24 },
+      { header: 'Điện thoại',   key: 'Điện thoại',   width: 14 },
+      { header: 'Phí hàng tháng',key:'Phí hàng tháng',width:14 },
+      { header: 'Trạng thái HĐ',key: 'Trạng thái HĐ',width:14 },
+      { header: 'Trạng thái DN',key: 'Trạng thái DN',width:14 },
+      { header: 'Số nhân sự',   key: 'Số nhân sự',   width: 12 },
+      { header: 'Chi phí NS',   key: 'Chi phí NS',   width: 14 },
+      { header: 'Dịch vụ',      key: 'Dịch vụ',      width: 24 },
+    ];
+    ASMS.Utils.exportToExcel(exportData, columns, 'Danh_sach_khach_hang');
+    ASMS.ActivityLog.log('Xuất Excel danh sách khách hàng', 'customer', { count: exportData.length });
+    ASMS.Utils.showNotification('Đã xuất file Excel thành công', 'success');
+  }
+};

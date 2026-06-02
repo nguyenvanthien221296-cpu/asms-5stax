@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ASMS - Phần mềm quản lý doanh nghiệp kế toán dịch vụ. Quản lý công việc, tài chính, công nợ, rủi ro khách hàng.">
+  <title>ASMS - Quản Lý Kế Toán Dịch Vụ</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- EmailJS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/sidebar.css">
+  <link rel="stylesheet" href="css/pages.css">
+
+  <!-- Favicon -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+</head>
+<body>
+
+  <!-- ======== LOGIN SCREEN ======== -->
+  <div id="login-screen">
+    <div class="login-container">
+      <div class="login-card" style="max-width:440px;">
+
+        <!-- Logo -->
+        <div class="login-logo">
+          <div class="login-logo__icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><line x1="4" x2="20" y1="10" y2="10"/><line x1="10" x2="10" y1="4" y2="20"/></svg>
+          </div>
+          <h1>ASMS</h1>
+          <p>Phần Mềm Quản Lý Kế Toán Dịch Vụ</p>
+        </div>
+
+        <!-- ── PANEL 1: Đăng nhập ── -->
+        <div id="auth-panel-login">
+          <!-- Phương thức đăng nhập -->
+          <div style="display:flex;background:var(--color-bg-tertiary);border-radius:8px;padding:3px;margin-bottom:20px;gap:2px;">
+            <button class="login-method-btn active" data-method="email" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;background:var(--color-accent);color:#fff;transition:all 0.2s;">Email</button>
+            <button class="login-method-btn" data-method="phone" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:500;cursor:pointer;background:transparent;color:var(--color-text-secondary);transition:all 0.2s;">Số điện thoại</button>
+            <button class="login-method-btn" data-method="code" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:500;cursor:pointer;background:transparent;color:var(--color-text-secondary);transition:all 0.2s;">Mã nhân viên</button>
+          </div>
+
+          <form id="login-form" class="login-form">
+            <div class="form-group">
+              <label class="form-label" id="login-id-label" for="login-identifier">Email</label>
+              <input type="text" id="login-identifier" class="form-input" placeholder="Nhập email" required autocomplete="username">
+            </div>
+            <div class="form-group" style="margin-top:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <label class="form-label" for="login-password" style="margin:0;">Mật khẩu</label>
+                <button type="button" id="btn-forgot-password" style="background:none;border:none;font-size:0.78rem;color:var(--color-accent);cursor:pointer;padding:0;">Quên mật khẩu?</button>
+              </div>
+              <div style="position:relative;">
+                <input type="password" id="login-password" class="form-input" placeholder="Nhập mật khẩu" required autocomplete="current-password" style="padding-right:42px;">
+                <button type="button" id="btn-toggle-pwd" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--color-text-tertiary);padding:0;display:flex;align-items:center;">
+                  <svg id="pwd-eye-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="login-error" style="display:none;margin-top:12px;padding:10px 14px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.8rem;color:var(--color-danger);"></div>
+            <button type="submit" class="btn btn--primary" style="width:100%;margin-top:20px;padding:12px;font-size:0.9rem;font-weight:600;border-radius:10px;">
+              Đăng nhập
+            </button>
+          </form>
+
+          <div class="login-hint" style="margin-top:20px;">
+            <strong>Tài khoản demo:</strong><br>
+            👑 Admin: <strong>admin@asms.vn</strong> / admin123<br>
+            👔 Trưởng nhóm: <strong>huong.le@asms.vn</strong> / 123456<br>
+            👤 Nhân viên: <strong>tuan.pham@asms.vn</strong> / 123456<br>
+            <span style="color:var(--color-text-tertiary);font-size:0.72rem;">Hoặc dùng mã NV: NV-001, NV-002, NV-003</span>
+          </div>
+        </div>
+
+        <!-- ── PANEL 2: Xác thực email ── -->
+        <div id="auth-panel-verify" style="display:none;">
+          <div style="text-align:center;margin-bottom:24px;">
+            <div style="width:56px;height:56px;background:var(--color-accent-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            </div>
+            <h3 style="font-size:1.1rem;margin-bottom:8px;">Xác nhận email</h3>
+            <p style="color:var(--color-text-secondary);font-size:0.85rem;line-height:1.5;">
+              Mã xác nhận 6 số đã được gửi đến<br>
+              <strong id="verify-email-display" style="color:var(--color-text-primary);"></strong>
+            </p>
+          </div>
+
+          <!-- Demo OTP box -->
+          <div id="verify-demo-box" style="display:none;margin-bottom:16px;padding:14px;background:rgba(210,153,34,0.1);border:1px dashed var(--color-warning);border-radius:8px;text-align:center;">
+            <div style="font-size:0.72rem;color:var(--color-warning);margin-bottom:4px;font-weight:600;">⚠ DEMO MODE — EmailJS chưa cấu hình</div>
+            <div style="font-size:0.78rem;color:var(--color-text-secondary);">Mã xác nhận của bạn:</div>
+            <div id="verify-demo-otp" style="font-size:2rem;font-weight:700;color:var(--color-warning);letter-spacing:8px;margin:6px 0;"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;justify-content:center;margin-bottom:20px;" id="otp-input-group">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+            <input class="otp-digit" maxlength="1" inputmode="numeric" pattern="[0-9]" style="width:44px;height:52px;text-align:center;font-size:1.4rem;font-weight:700;border:2px solid var(--color-border);border-radius:8px;background:var(--color-bg-input);color:var(--color-text-primary);outline:none;transition:border-color 0.2s;">
+          </div>
+          <div id="verify-error" style="display:none;margin-bottom:12px;padding:10px 14px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.8rem;color:var(--color-danger);text-align:center;"></div>
+          <button id="btn-verify-submit" class="btn btn--primary" style="width:100%;padding:12px;font-size:0.9rem;font-weight:600;border-radius:10px;">Xác nhận</button>
+          <div style="text-align:center;margin-top:14px;font-size:0.8rem;color:var(--color-text-secondary);">
+            Không nhận được mã?
+            <button type="button" id="btn-resend-otp" style="background:none;border:none;color:var(--color-accent);cursor:pointer;font-size:0.8rem;font-weight:600;">Gửi lại</button>
+          </div>
+          <button type="button" id="btn-verify-back" style="display:block;width:100%;margin-top:10px;background:none;border:none;color:var(--color-text-tertiary);font-size:0.78rem;cursor:pointer;">← Quay lại đăng nhập</button>
+        </div>
+
+        <!-- ── PANEL 3: Đổi mật khẩu bắt buộc (lần đầu / sau reset) ── -->
+        <div id="auth-panel-setpwd" style="display:none;">
+          <div style="text-align:center;margin-bottom:20px;">
+            <div style="width:56px;height:56px;background:var(--color-accent-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3 id="setpwd-title" style="font-size:1.1rem;margin-bottom:6px;">Đổi mật khẩu</h3>
+            <p id="setpwd-desc" style="color:var(--color-text-secondary);font-size:0.83rem;">Vui lòng đặt mật khẩu mới để tiếp tục sử dụng hệ thống.</p>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu mới <span style="color:var(--color-danger)">*</span></label>
+            <input type="password" id="setpwd-new" class="form-input" placeholder="Ít nhất 6 ký tự" autocomplete="new-password">
+          </div>
+          <div class="form-group" style="margin-top:14px;">
+            <label class="form-label">Xác nhận mật khẩu <span style="color:var(--color-danger)">*</span></label>
+            <input type="password" id="setpwd-confirm" class="form-input" placeholder="Nhập lại mật khẩu" autocomplete="new-password">
+          </div>
+          <div id="setpwd-error" style="display:none;margin-top:12px;padding:10px 14px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.8rem;color:var(--color-danger);"></div>
+          <button id="btn-setpwd-submit" class="btn btn--primary" style="width:100%;margin-top:20px;padding:12px;font-size:0.9rem;font-weight:600;border-radius:10px;">Xác nhận & Đăng nhập</button>
+        </div>
+
+        <!-- ── PANEL 4: Quên mật khẩu (internal — liên hệ admin) ── -->
+        <div id="auth-panel-forgot" style="display:none;">
+          <div style="text-align:center;margin-bottom:24px;">
+            <div style="width:56px;height:56px;background:var(--color-info-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--color-info)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            </div>
+            <h3 style="font-size:1.1rem;margin-bottom:8px;">Quên mật khẩu?</h3>
+          </div>
+          <div style="padding:16px;background:var(--color-bg-tertiary);border-radius:10px;font-size:0.85rem;color:var(--color-text-secondary);line-height:1.7;text-align:center;">
+            <strong style="color:var(--color-text-primary);display:block;margin-bottom:8px;">Hệ thống quản trị nội bộ</strong>
+            Vui lòng liên hệ <strong>Quản trị viên</strong> để được đặt lại mật khẩu.<br>
+            Admin có thể reset mật khẩu trong<br><strong>Cài đặt → Quản lý người dùng</strong>.
+          </div>
+          <button type="button" id="btn-forgot-back" style="display:block;width:100%;margin-top:20px;padding:12px;background:none;border:1px solid var(--color-border);border-radius:10px;color:var(--color-text-secondary);font-size:0.9rem;cursor:pointer;">← Quay lại đăng nhập</button>
+        </div>
+
+      </div><!-- /login-card -->
+    </div><!-- /login-container -->
+  </div><!-- /login-screen -->
+
+  <!-- ======== APP SCREEN ======== -->
+  <div id="app-screen" class="hidden">
+    <div class="app-wrapper">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar"></aside>
+
+      <!-- Main Content -->
+      <main class="app-main">
+        <header class="app-header" id="app-header"></header>
+        <div class="app-content" id="app-content">
+          <!-- Pages render here -->
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Notification Container -->
+  <div id="notification-container" class="notification-container"></div>
+
+  <!-- ======== SCRIPTS ======== -->
+  <!-- CDN Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Core Modules -->
+  <script src="js/utils.js?v=3"></script>
+  <script src="js/store.js"></script>
+  <script src="js/activity-log.js"></script>
+  <script src="js/email.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/api.js"></script>
+
+  <!-- Page Modules -->
+  <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/tasks.js"></script>
+  <script src="js/pages/customers.js"></script>
+  <script src="js/pages/finance.js"></script>
+  <script src="js/pages/debt.js"></script>
+  <script src="js/pages/risk.js"></script>
+  <script src="js/pages/employees.js"></script>
+  <script src="js/pages/activity.js"></script>
+  <script src="js/pages/reports.js"></script>
+  <script src="js/pages/settings.js"></script>
+
+  <!-- Main App (must be last) -->
+  <script src="js/app.js"></script>
+
+  <!-- ======== AUTH FLOW LOGIC ======== -->
+  <script>
+  (function () {
+    // Trạng thái auth flow
+    let _authState = { panel: 'login', method: 'email', userId: null };
+
+    // ── Helpers ──────────────────────────────────────────────────────
+    function showPanel(name) {
+      ['login', 'verify', 'setpwd', 'forgot'].forEach(p => {
+        const el = document.getElementById('auth-panel-' + p);
+        if (el) el.style.display = p === name ? '' : 'none';
+      });
+      _authState.panel = name;
+    }
+
+    function showError(panelId, msg) {
+      const el = document.getElementById(panelId + '-error');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.display = msg ? '' : 'none';
+    }
+
+    function getOTP(groupId) {
+      return Array.from(document.querySelectorAll('#' + groupId + ' .otp-digit'))
+                  .map(i => i.value).join('');
+    }
+
+    function clearOTP(groupId) {
+      document.querySelectorAll('#' + groupId + ' .otp-digit').forEach(i => i.value = '');
+    }
+
+    // ── OTP input: auto-advance & backspace ──────────────────────────
+    function wireOTPInputs(groupId) {
+      const inputs = Array.from(document.querySelectorAll('#' + groupId + ' .otp-digit'));
+      inputs.forEach((inp, idx) => {
+        inp.addEventListener('input', () => {
+          inp.value = inp.value.replace(/\D/g, '').slice(-1);
+          inp.style.borderColor = inp.value ? 'var(--color-accent)' : 'var(--color-border)';
+          if (inp.value && idx < inputs.length - 1) inputs[idx + 1].focus();
+        });
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Backspace' && !inp.value && idx > 0) inputs[idx - 1].focus();
+        });
+        inp.addEventListener('paste', e => {
+          e.preventDefault();
+          const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+          text.split('').slice(0, 6).forEach((c, i) => {
+            if (inputs[idx + i]) { inputs[idx + i].value = c; inputs[idx + i].style.borderColor = 'var(--color-accent)'; }
+          });
+          const next = inputs[Math.min(idx + text.length, inputs.length - 1)];
+          if (next) next.focus();
+        });
+      });
+    }
+
+    // ── Phương thức đăng nhập ────────────────────────────────────────
+    const methodBtns = document.querySelectorAll('.login-method-btn');
+    const identifierInput = document.getElementById('login-identifier');
+    const idLabel = document.getElementById('login-id-label');
+
+    const methodConfig = {
+      email: { label: 'Email', placeholder: 'Nhập địa chỉ email', type: 'email' },
+      phone: { label: 'Số điện thoại', placeholder: 'Nhập số điện thoại', type: 'tel' },
+      code:  { label: 'Mã nhân viên', placeholder: 'Ví dụ: NV-001', type: 'text' }
+    };
+
+    methodBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        methodBtns.forEach(b => {
+          b.style.background = 'transparent';
+          b.style.color = 'var(--color-text-secondary)';
+          b.style.fontWeight = '500';
+        });
+        btn.style.background = 'var(--color-accent)';
+        btn.style.color = '#fff';
+        btn.style.fontWeight = '600';
+        _authState.method = btn.dataset.method;
+        const cfg = methodConfig[_authState.method];
+        idLabel.textContent = cfg.label;
+        identifierInput.placeholder = cfg.placeholder;
+        identifierInput.type = cfg.type;
+        identifierInput.value = '';
+        showError('login', '');
+      });
+    });
+
+    // ── Toggle show/hide password ─────────────────────────────────────
+    document.getElementById('btn-toggle-pwd').addEventListener('click', function () {
+      const pwd = document.getElementById('login-password');
+      const icon = document.getElementById('pwd-eye-icon');
+      if (pwd.type === 'password') {
+        pwd.type = 'text';
+        icon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+      } else {
+        pwd.type = 'password';
+        icon.innerHTML = '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>';
+      }
+    });
+
+    // ── ĐĂNG NHẬP ────────────────────────────────────────────────────
+    document.getElementById('login-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      showError('login', '');
+      const id  = document.getElementById('login-identifier').value.trim();
+      const pwd = document.getElementById('login-password').value;
+      if (!id || !pwd) { showError('login', 'Vui lòng nhập đầy đủ thông tin.'); return; }
+
+      const result = ASMS.Auth.login(id, pwd);
+      if (!result) {
+        showError('login', 'Thông tin đăng nhập không đúng hoặc tài khoản đã bị khoá.');
+        return;
+      }
+      // Buộc đổi mật khẩu lần đầu / sau reset
+      if (result.mustChangePassword) {
+        _authState.userId = result.userId;
+        document.getElementById('setpwd-title').textContent = 'Đổi mật khẩu bắt buộc';
+        document.getElementById('setpwd-desc').textContent = 'Mật khẩu được cấp bởi Admin. Vui lòng đặt mật khẩu cá nhân để tiếp tục.';
+        document.getElementById('setpwd-new').value = '';
+        document.getElementById('setpwd-confirm').value = '';
+        showError('setpwd', '');
+        showPanel('setpwd');
+        document.getElementById('setpwd-new').focus();
+        return;
+      }
+      // Đăng nhập thành công → app.js sẽ handle qua sự kiện custom
+      window.dispatchEvent(new CustomEvent('asms:loginSuccess', { detail: result }));
+    });
+
+    // ── XÁC NHẬN OTP (kích hoạt) ────────────────────────────────────
+    document.getElementById('btn-verify-submit').addEventListener('click', async function () {
+      const otp = getOTP('otp-input-group');
+      if (otp.length < 6) { showError('verify', 'Vui lòng nhập đủ 6 số.'); return; }
+      showError('verify', '');
+
+      const r = ASMS.Auth.verifyEmail(_authState.userId, otp);
+      if (!r.success) { showError('verify', r.error); return; }
+
+      if (r.needsPassword) {
+        showPanel('setpwd');
+        document.getElementById('setpwd-new').focus();
+      } else {
+        // Kích hoạt xong, đăng nhập luôn
+        ASMS.Utils.showNotification('Tài khoản đã được kích hoạt! Vui lòng đăng nhập.', 'success');
+        showPanel('login');
+      }
+    });
+
+    // ── ĐỔI MẬT KHẨU BẮT BUỘC (lần đầu / sau reset admin) ──────────
+    document.getElementById('btn-setpwd-submit').addEventListener('click', function () {
+      const pwd  = document.getElementById('setpwd-new').value;
+      const conf = document.getElementById('setpwd-confirm').value;
+      if (pwd.length < 6) { showError('setpwd', 'Mật khẩu phải có ít nhất 6 ký tự.'); return; }
+      if (pwd !== conf)   { showError('setpwd', 'Hai mật khẩu không khớp.'); return; }
+      showError('setpwd', '');
+
+      const r = ASMS.Auth.setInitialPassword(_authState.userId, pwd);
+      if (!r.success) { showError('setpwd', r.error); return; }
+
+      // Tự động đăng nhập sau khi đổi mật khẩu
+      ASMS.Utils.showNotification(`Chào mừng, ${r.session.fullName}! 🎉 Tài khoản đã được kích hoạt.`, 'success');
+      window.dispatchEvent(new CustomEvent('asms:loginSuccess', { detail: r.session }));
+    });
+
+    // ── QUÊN MẬT KHẨU ────────────────────────────────────────────────
+    document.getElementById('btn-forgot-password').addEventListener('click', () => showPanel('forgot'));
+
+    // ── NÚT BACK ─────────────────────────────────────────────────────
+    document.getElementById('btn-forgot-back').addEventListener('click', () => showPanel('login'));
+
+    // ── ĐĂ NHẬP THÀNH CÔNG (từ app.js) ───────────────────────────────
+    // app.js vẫn dùng submit event cũ → override bằng custom event
+    // Xoá form submit cũ nếu app.js đã bind, bind lại ở đây là đủ
+
+  })();
+  </script>
+</body>
+</html>
