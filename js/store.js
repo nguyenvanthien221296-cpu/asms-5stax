@@ -228,13 +228,13 @@ ASMS.Store = (() => {
       { id: 'PRO-004', name: 'Dịch vụ Kế toán Nội bộ', description: 'Hỗ trợ nghiệp vụ và rà soát sổ sách hàng ngày cho khách hàng lớn', managerId: 'NV-002', customerId: 'KH-006', status: 'active', createdAt: daysAgo(10) }
     ];
 
-    // Employees
+    // Employees (with currentSalaryDetailId reference)
     data.employees = [
-      { id: 'NV-001', fullName: 'Lê Thị Hương', email: 'huong.le@asms.vn', phone: '0901234567', role: 'manager', position: 'Trưởng nhóm kế toán', department: 'Kế toán', startDate: '2023-01-15', salary: 18000000, avatar: 'LH', color: '#58a6ff', status: 'active', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
-      { id: 'NV-002', fullName: 'Phạm Minh Tuấn', email: 'tuan.pham@asms.vn', phone: '0902345678', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2023-06-01', salary: 12000000, avatar: 'PT', color: '#3fb950', status: 'active', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
-      { id: 'NV-003', fullName: 'Nguyễn Thanh Hà', email: 'ha.nguyen@asms.vn', phone: '0903456789', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2024-02-01', salary: 11000000, avatar: 'NH', color: '#a371f7', status: 'active', createdAt: '2024-02-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
-      { id: 'NV-004', fullName: 'Trần Quốc Bảo', email: 'bao.tran@asms.vn', phone: '0904567890', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2024-08-01', salary: 10000000, avatar: 'TB', color: '#d29922', status: 'active', createdAt: '2024-08-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
-      { id: 'NV-005', fullName: 'Võ Thị Mai', email: 'mai.vo@asms.vn', phone: '0905678901', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2025-01-10', salary: 9500000, avatar: 'VM', color: '#f85149', status: 'active', createdAt: '2025-01-10T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'NV-001', fullName: 'Lê Thị Hương', email: 'huong.le@asms.vn', phone: '0901234567', role: 'manager', position: 'Trưởng nhóm kế toán', department: 'Kế toán', startDate: '2023-01-15', salary: 18000000, avatar: 'LH', color: '#58a6ff', status: 'active', currentSalaryDetailId: 'EMPSAL-001', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'NV-002', fullName: 'Phạm Minh Tuấn', email: 'tuan.pham@asms.vn', phone: '0902345678', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2023-06-01', salary: 12000000, avatar: 'PT', color: '#3fb950', status: 'active', currentSalaryDetailId: 'EMPSAL-002', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'NV-003', fullName: 'Nguyễn Thanh Hà', email: 'ha.nguyen@asms.vn', phone: '0903456789', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2024-02-01', salary: 11000000, avatar: 'NH', color: '#a371f7', status: 'active', currentSalaryDetailId: 'EMPSAL-003', createdAt: '2024-02-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'NV-004', fullName: 'Trần Quốc Bảo', email: 'bao.tran@asms.vn', phone: '0904567890', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2024-08-01', salary: 10000000, avatar: 'TB', color: '#d29922', status: 'active', currentSalaryDetailId: 'EMPSAL-004', createdAt: '2024-08-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'NV-005', fullName: 'Võ Thị Mai', email: 'mai.vo@asms.vn', phone: '0905678901', role: 'staff', position: 'Kế toán viên', department: 'Kế toán', startDate: '2025-01-10', salary: 9500000, avatar: 'VM', color: '#f85149', status: 'active', currentSalaryDetailId: 'EMPSAL-005', createdAt: '2025-01-10T00:00:00', updatedAt: '2026-05-01T00:00:00' },
     ];
 
     // Users for auth — schema đầy đủ (v2)
@@ -534,6 +534,114 @@ ASMS.Store = (() => {
       { id: 'SVC-005', name: 'Hoàn thuế GTGT', description: 'Lập hồ sơ hoàn thuế', color: '#f85149' },
     ];
 
+    // ========================================
+    // Salary Management - NEW COLLECTIONS
+    // ========================================
+
+    // Salary Components (Thành phần lương)
+    data.salaryComponents = [
+      { id: 'COMP-001', name: 'Phụ cấp nhà ở', type: 'allowance', description: 'Phụ cấp hỗ trợ nhà ở', isFixed: false, defaultValue: 3000000, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-002', name: 'Phụ cấp xăng', type: 'allowance', description: 'Phụ cấp xăng xe', isFixed: false, defaultValue: 1000000, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-003', name: 'Phụ cấp tinh thần', type: 'allowance', description: 'Phụ cấp tinh thần & kỹ năng', isFixed: false, defaultValue: 500000, applicableTo: ['manager'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-004', name: 'Tăng ca', type: 'overtime', description: 'Tiền tăng ca (tính trên giờ)', isFixed: false, defaultValue: 0, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-005', name: 'Thưởng hiệu suất', type: 'bonus', description: 'Thưởng dựa trên hiệu suất làm việc', isFixed: false, defaultValue: 0, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-006', name: 'Khấu trừ BHXH', type: 'deduction', description: 'Bảo hiểm xã hội (10.5%)', isFixed: true, defaultValue: 0, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-007', name: 'Thuế TNCN', type: 'deduction', description: 'Thuế thu nhập cá nhân (5% trên > 11M)', isFixed: true, defaultValue: 0, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'COMP-008', name: 'Giữ lương kỷ luật', type: 'penalty', description: 'Giữ lương do vi phạm kỷ luật', isFixed: false, defaultValue: 0, applicableTo: ['all'], createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+    ];
+
+    // Employee Salary Details (Chi tiết lương nhân viên)
+    data.employeeSalaryDetails = [
+      {
+        id: 'EMPSAL-001', employeeId: 'NV-001', baseSalary: 18000000, effectiveDate: '2023-01-15',
+        components: [
+          { componentId: 'COMP-001', amount: 3000000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-002', amount: 1000000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-003', amount: 500000, note: 'Quản lý nhóm' }
+        ],
+        createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00'
+      },
+      {
+        id: 'EMPSAL-002', employeeId: 'NV-002', baseSalary: 12000000, effectiveDate: '2023-06-01',
+        components: [
+          { componentId: 'COMP-001', amount: 2500000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-002', amount: 800000, note: 'Tiêu chuẩn' }
+        ],
+        createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00'
+      },
+      {
+        id: 'EMPSAL-003', employeeId: 'NV-003', baseSalary: 11000000, effectiveDate: '2024-02-01',
+        components: [
+          { componentId: 'COMP-001', amount: 2000000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-002', amount: 800000, note: 'Tiêu chuẩn' }
+        ],
+        createdAt: '2024-02-01T00:00:00', updatedAt: '2026-05-01T00:00:00'
+      },
+      {
+        id: 'EMPSAL-004', employeeId: 'NV-004', baseSalary: 10000000, effectiveDate: '2024-08-01',
+        components: [
+          { componentId: 'COMP-001', amount: 1500000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-002', amount: 800000, note: 'Tiêu chuẩn' }
+        ],
+        createdAt: '2024-08-01T00:00:00', updatedAt: '2026-05-01T00:00:00'
+      },
+      {
+        id: 'EMPSAL-005', employeeId: 'NV-005', baseSalary: 9500000, effectiveDate: '2025-01-10',
+        components: [
+          { componentId: 'COMP-001', amount: 1500000, note: 'Tiêu chuẩn' },
+          { componentId: 'COMP-002', amount: 500000, note: 'Tiêu chuẩn' }
+        ],
+        createdAt: '2025-01-10T00:00:00', updatedAt: '2026-05-01T00:00:00'
+      }
+    ];
+
+    // Benefits (Phúc lợi công ty)
+    data.benefits = [
+      { id: 'BENEFIT-001', name: 'Bảo hiểm y tế (BHYT)', category: 'insurance', description: 'Bảo hiểm y tế toàn diện', costPerMonth: 600000, employerCost: 70, employeeCost: 30, costType: 'percentage', isActive: true, createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'BENEFIT-002', name: 'Bảo hiểm nhân thọ', category: 'insurance', description: 'Bảo hiểm nhân thọ hỗ trợ gia đình', costPerMonth: 250000, employerCost: 100, employeeCost: 0, costType: 'fixed', isActive: true, createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'BENEFIT-003', name: 'Phép năm', category: 'leave', description: '12 ngày phép năm hưởng lương đầy đủ', costPerMonth: 0, employerCost: 0, employeeCost: 0, costType: 'fixed', isActive: true, createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'BENEFIT-004', name: 'Hỗ trợ hóc-khóa', category: 'wellness', description: 'Hỗ trợ học tập & phát triển kỹ năng (3M/năm)', costPerMonth: 250000, employerCost: 100, employeeCost: 0, costType: 'fixed', isActive: true, createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+      { id: 'BENEFIT-005', name: 'Cơm trưa miễn phí', category: 'wellness', description: 'Cơm trưa miễn phí hàng ngày', costPerMonth: 2000000, employerCost: 100, employeeCost: 0, costType: 'fixed', isActive: true, createdAt: '2025-01-01T00:00:00', updatedAt: '2025-01-01T00:00:00' },
+    ];
+
+    // Employee Benefits (Phúc lợi của từng nhân viên)
+    data.employeeBenefits = [
+      { id: 'EMPBEN-001', employeeId: 'NV-001', benefitId: 'BENEFIT-001', enrollmentDate: '2023-01-15', status: 'active', notes: '', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-002', employeeId: 'NV-001', benefitId: 'BENEFIT-002', enrollmentDate: '2023-01-15', status: 'active', notes: '', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-003', employeeId: 'NV-001', benefitId: 'BENEFIT-003', enrollmentDate: '2023-01-15', status: 'active', notes: '', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-004', employeeId: 'NV-001', benefitId: 'BENEFIT-004', enrollmentDate: '2023-01-15', status: 'active', notes: '', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-005', employeeId: 'NV-001', benefitId: 'BENEFIT-005', enrollmentDate: '2023-01-15', status: 'active', notes: '', createdAt: '2023-01-15T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-006', employeeId: 'NV-002', benefitId: 'BENEFIT-001', enrollmentDate: '2023-06-01', status: 'active', notes: '', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-007', employeeId: 'NV-002', benefitId: 'BENEFIT-002', enrollmentDate: '2023-06-01', status: 'active', notes: '', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-008', employeeId: 'NV-002', benefitId: 'BENEFIT-003', enrollmentDate: '2023-06-01', status: 'active', notes: '', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'EMPBEN-009', employeeId: 'NV-002', benefitId: 'BENEFIT-005', enrollmentDate: '2023-06-01', status: 'active', notes: '', createdAt: '2023-06-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+    ];
+
+    // Payroll Records (Lịch sử tính lương - audit trail)
+    data.payrollRecords = [
+      {
+        id: 'PAYROLL-2026-05-NV-001', month: 5, year: 2026, employeeId: 'NV-001',
+        baseSalary: 18000000, allowances: { 'COMP-001': 3000000, 'COMP-002': 1000000, 'COMP-003': 500000 },
+        deductions: { 'COMP-006': 1890000, 'COMP-007': 350000 }, bonusOrPenalty: 0,
+        taxes: 350000, socialInsurance: 1890000, netSalary: 20170000,
+        status: 'calculated', paidDate: null, createdAt: '2026-05-15T10:00:00', updatedAt: '2026-05-15T10:00:00'
+      },
+      {
+        id: 'PAYROLL-2026-05-NV-002', month: 5, year: 2026, employeeId: 'NV-002',
+        baseSalary: 12000000, allowances: { 'COMP-001': 2500000, 'COMP-002': 800000 },
+        deductions: { 'COMP-006': 1386000, 'COMP-007': 50000 }, bonusOrPenalty: 0,
+        taxes: 50000, socialInsurance: 1386000, netSalary: 13464000,
+        status: 'calculated', paidDate: null, createdAt: '2026-05-15T10:00:00', updatedAt: '2026-05-15T10:00:00'
+      },
+      {
+        id: 'PAYROLL-2026-04-NV-001', month: 4, year: 2026, employeeId: 'NV-001',
+        baseSalary: 18000000, allowances: { 'COMP-001': 3000000, 'COMP-002': 1000000, 'COMP-003': 500000 },
+        deductions: { 'COMP-006': 1890000, 'COMP-007': 350000 }, bonusOrPenalty: 0,
+        taxes: 350000, socialInsurance: 1890000, netSalary: 20170000,
+        status: 'approved', paidDate: '2026-04-30', createdAt: '2026-04-15T10:00:00', updatedAt: '2026-04-30T16:00:00'
+      }
+    ];
+
     saveToStorage();
   }
 
@@ -564,6 +672,19 @@ ASMS.Store = (() => {
       data.verificationTokens = [];
       saveToStorage();
     }
+    // Migrate: ensure new salary management collections exist
+    if (!data.salaryComponents || data.salaryComponents.length === 0 ||
+        !data.employeeSalaryDetails || data.employeeSalaryDetails.length === 0 ||
+        !data.benefits || data.benefits.length === 0 ||
+        !data.employeeBenefits || !data.payrollRecords) {
+      seedData();
+    }
+    // Ensure all collections are initialized
+    ensureCollection('salaryComponents');
+    ensureCollection('employeeSalaryDetails');
+    ensureCollection('benefits');
+    ensureCollection('employeeBenefits');
+    ensureCollection('payrollRecords');
   }
 
   return {

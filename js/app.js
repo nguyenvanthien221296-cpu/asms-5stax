@@ -123,7 +123,24 @@ ASMS.App = (() => {
           <button class="sidebar__nav-item" data-path="/employees">
             <span class="sidebar__nav-icon"><i data-lucide="users"></i></span>
             <span class="sidebar__nav-text">Nhân viên</span>
-          </button>` : ''}
+          </button>
+          <button class="sidebar__nav-item" data-path="/payroll-report">
+            <span class="sidebar__nav-icon"><i data-lucide="bar-chart-2"></i></span>
+            <span class="sidebar__nav-text">Báo cáo Lương</span>
+          </button>
+          <button class="sidebar__nav-item" data-path="/payroll-history">
+            <span class="sidebar__nav-icon"><i data-lucide="history"></i></span>
+            <span class="sidebar__nav-text">Lịch sử Lương</span>
+          </button>
+          ${isAdmin ? `
+          <button class="sidebar__nav-item" data-path="/salary-config">
+            <span class="sidebar__nav-icon"><i data-lucide="cog"></i></span>
+            <span class="sidebar__nav-text">Cấu hình Lương</span>
+          </button>
+          <button class="sidebar__nav-item" data-path="/benefits-config">
+            <span class="sidebar__nav-icon"><i data-lucide="gift"></i></span>
+            <span class="sidebar__nav-text">Cấu hình Phúc lợi</span>
+          </button>` : ''}` : ''}
         </div>
         ${isManager ? `
         <div class="sidebar__section">
@@ -357,6 +374,10 @@ ASMS.App = (() => {
     ASMS.Router.on('/debt', P.Debt);
     ASMS.Router.on('/risk', P.Risk);
     ASMS.Router.on('/employees', P.Employees);
+    ASMS.Router.on('/salary-config', P.SalaryConfig);
+    ASMS.Router.on('/benefits-config', P.BenefitsConfig);
+    ASMS.Router.on('/payroll-report', P.PayrollReport);
+    ASMS.Router.on('/payroll-history', P.PayrollHistory);
     ASMS.Router.on('/activity', P.Activity);
     ASMS.Router.on('/reports', P.Reports);
     ASMS.Router.on('/settings', P.Settings);

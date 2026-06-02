@@ -421,96 +421,156 @@ ASMS.Pages.Employees = {
     const emp    = isEdit ? ASMS.Store.getById('employees', empId) : {};
     const colors = ['#58a6ff', '#3fb950', '#a371f7', '#d29922', '#f85149', '#f778ba', '#79c0ff'];
 
+    // Get salary details if editing
+    const salaryDetail = isEdit && emp.currentSalaryDetailId
+      ? ASMS.Store.getById('employeeSalaryDetails', emp.currentSalaryDetailId)
+      : null;
+
     const content = `
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Họ và tên <span style="color:var(--color-danger)">*</span></label>
-          <input type="text" class="form-input" id="emp-modal-name" value="${ASMS.Utils.escapeHtml(emp.fullName || '')}" placeholder="Nguyễn Văn A">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Chức vụ <span style="color:var(--color-danger)">*</span></label>
-          <input type="text" class="form-input" id="emp-modal-position" value="${ASMS.Utils.escapeHtml(emp.position || '')}" placeholder="VD: Kế toán viên">
-        </div>
+      <!-- Tab Selector -->
+      <div style="display:flex;gap:8px;border-bottom:1px solid var(--color-border);margin-bottom:20px;padding-bottom:12px;">
+        <button type="button" class="emp-modal-tab-btn active" data-tab="basic" style="padding:6px 12px;border:none;background:transparent;border-bottom:2px solid var(--color-accent);color:var(--color-accent);cursor:pointer;font-weight:600;font-size:0.85rem;">📋 Cơ bản</button>
+        <button type="button" class="emp-modal-tab-btn" data-tab="salary" style="padding:6px 12px;border:none;background:transparent;color:var(--color-text-secondary);cursor:pointer;font-weight:500;font-size:0.85rem;">💰 Lương & Phụ cấp</button>
+        <button type="button" class="emp-modal-tab-btn" data-tab="benefits" style="padding:6px 12px;border:none;background:transparent;color:var(--color-text-secondary);cursor:pointer;font-weight:500;font-size:0.85rem;">🎁 Phúc lợi</button>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Email <span style="color:var(--color-danger)">*</span></label>
-          <input type="email" class="form-input" id="emp-modal-email" value="${ASMS.Utils.escapeHtml(emp.email || '')}" placeholder="email@asms.vn" ${isEdit ? 'disabled style="opacity:0.6;"' : ''}>
+
+      <!-- TAB 1: Thông Tin Cơ Bản -->
+      <div class="emp-modal-tab-content" data-tab="basic">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Họ và tên <span style="color:var(--color-danger)">*</span></label>
+            <input type="text" class="form-input" id="emp-modal-name" value="${ASMS.Utils.escapeHtml(emp.fullName || '')}" placeholder="Nguyễn Văn A">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chức vụ <span style="color:var(--color-danger)">*</span></label>
+            <input type="text" class="form-input" id="emp-modal-position" value="${ASMS.Utils.escapeHtml(emp.position || '')}" placeholder="VD: Kế toán viên">
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Số điện thoại</label>
-          <input type="text" class="form-input" id="emp-modal-phone" value="${ASMS.Utils.escapeHtml(emp.phone || '')}" placeholder="0901234567">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Email <span style="color:var(--color-danger)">*</span></label>
+            <input type="email" class="form-input" id="emp-modal-email" value="${ASMS.Utils.escapeHtml(emp.email || '')}" placeholder="email@asms.vn" ${isEdit ? 'disabled style="opacity:0.6;"' : ''}>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số điện thoại</label>
+            <input type="text" class="form-input" id="emp-modal-phone" value="${ASMS.Utils.escapeHtml(emp.phone || '')}" placeholder="0901234567">
+          </div>
         </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Vai trò hệ thống</label>
-          <select class="form-select" id="emp-modal-role">
-            <option value="staff"   ${(emp.role||'staff') === 'staff'   ? 'selected' : ''}>👤 Nhân viên</option>
-            <option value="manager" ${emp.role === 'manager' ? 'selected' : ''}>👔 Quản lý</option>
-            <option value="admin"   ${emp.role === 'admin'   ? 'selected' : ''}>👑 Admin</option>
-          </select>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Vai trò hệ thống</label>
+            <select class="form-select" id="emp-modal-role">
+              <option value="staff"   ${(emp.role||'staff') === 'staff'   ? 'selected' : ''}>👤 Nhân viên</option>
+              <option value="manager" ${emp.role === 'manager' ? 'selected' : ''}>👔 Quản lý</option>
+              <option value="admin"   ${emp.role === 'admin'   ? 'selected' : ''}>👑 Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phòng ban</label>
+            <input type="text" class="form-input" id="emp-modal-dept" value="${ASMS.Utils.escapeHtml(emp.department || 'Kế toán')}">
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Phòng ban</label>
-          <input type="text" class="form-input" id="emp-modal-dept" value="${ASMS.Utils.escapeHtml(emp.department || 'Kế toán')}">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Ngày vào làm</label>
+            <input type="date" class="form-input" id="emp-modal-start" value="${emp.startDate || ''}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Viết tắt Avatar</label>
+            <input type="text" class="form-input" id="emp-modal-avatar" value="${ASMS.Utils.escapeHtml(emp.avatar || '')}" maxlength="2" placeholder="VD: NT">
+          </div>
         </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Ngày vào làm</label>
-          <input type="date" class="form-input" id="emp-modal-start" value="${emp.startDate || ''}">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Lương cơ bản (VND)</label>
-          <input type="number" class="form-input" id="emp-modal-salary" value="${emp.salary || ''}" step="500000" min="0" placeholder="10000000">
-        </div>
-      </div>
-      <div class="form-row">
         ${isEdit ? `
-        <div class="form-group">
-          <label class="form-label">Trạng thái làm việc</label>
-          <select class="form-select" id="emp-modal-status">
-            <option value="active"             ${emp.status === 'active'             ? 'selected' : ''}>✅ Đang làm việc</option>
-            <option value="on_leave"           ${emp.status === 'on_leave'           ? 'selected' : ''}>⏸ Tạm dừng</option>
-            <option value="pending_activation" ${emp.status === 'pending_activation' ? 'selected' : ''}>⏳ Chờ xác nhận</option>
-            <option value="resigned"           ${emp.status === 'resigned'           ? 'selected' : ''}>🚫 Ngưng làm việc</option>
-          </select>
-        </div>` : ''}
-        <div class="form-group">
-          <label class="form-label">Viết tắt Avatar</label>
-          <input type="text" class="form-input" id="emp-modal-avatar" value="${ASMS.Utils.escapeHtml(emp.avatar || '')}" maxlength="2" placeholder="VD: NT">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Trạng thái làm việc</label>
+            <select class="form-select" id="emp-modal-status">
+              <option value="active"             ${emp.status === 'active'             ? 'selected' : ''}>✅ Đang làm việc</option>
+              <option value="on_leave"           ${emp.status === 'on_leave'           ? 'selected' : ''}>⏸ Tạm dừng</option>
+              <option value="pending_activation" ${emp.status === 'pending_activation' ? 'selected' : ''}>⏳ Chờ xác nhận</option>
+              <option value="resigned"           ${emp.status === 'resigned'           ? 'selected' : ''}>🚫 Ngưng làm việc</option>
+            </select>
+          </div>
+        </div>
+        ` : ''}
+        ${!isEdit ? `
+        <div style="border-top:1px solid var(--color-border);margin-top:16px;padding-top:14px;">
+          <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px;">
+            <i data-lucide="shield-check" style="width:15px;height:15px;color:var(--color-accent);"></i>
+            <span style="font-size:0.82rem;font-weight:600;">Tài khoản đăng nhập</span>
+          </div>
+          <div style="background:var(--color-bg-tertiary);border-radius:8px;padding:10px 14px;font-size:0.8rem;color:var(--color-text-secondary);line-height:1.6;">
+            • Email nhập sẽ dùng làm tài khoản<br>
+            • OTP gửi đến email nhân viên<br>
+            • Nhân viên đổi mật khẩu lần đầu
+          </div>
+        </div>
+        <div id="emp-modal-pwd-result" style="display:none;margin-top:12px;padding:12px;background:var(--color-success-bg);border-radius:6px;">
+          <div style="font-size:0.75rem;font-weight:700;color:var(--color-success);margin-bottom:6px;">✅ Tài khoản đã tạo</div>
+          <div style="display:flex;gap:6px;">
+            <code id="emp-modal-pwd-code" style="flex:1;font-size:1rem;font-weight:700;padding:6px 10px;background:var(--color-card-bg);border-radius:4px;color:var(--color-accent);"></code>
+            <button id="emp-modal-copy-pwd" type="button" class="btn btn--sm btn--secondary"><i data-lucide="copy" style="width:14px;height:14px;"></i></button>
+          </div>
+        </div>
+        ` : ''}
+      </div>
+
+      <!-- TAB 2: Lương & Phụ Cấp -->
+      <div class="emp-modal-tab-content" data-tab="salary" style="display:none;">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Lương cơ bản (VND) <span style="color:var(--color-danger)">*</span></label>
+            <input type="number" class="form-input" id="emp-modal-base-salary" value="${salaryDetail?.baseSalary || emp.salary || ''}" step="500000" min="0" placeholder="10000000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày hiệu lực</label>
+            <input type="date" class="form-input" id="emp-modal-salary-date" value="${salaryDetail?.effectiveDate || emp.startDate || ''}">
+          </div>
+        </div>
+        <div style="margin-top:16px;padding:12px;background:var(--color-bg-tertiary);border-radius:6px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
+            <span style="font-weight:600;font-size:0.85rem;">Các thành phần lương</span>
+            <button type="button" id="emp-modal-add-component" class="btn btn--sm btn--primary" style="padding:4px 8px;">+ Thêm</button>
+          </div>
+          <div id="emp-modal-components-list" style="display:flex;flex-direction:column;gap:8px;">
+            ${salaryDetail && salaryDetail.components ? salaryDetail.components.map((comp, idx) => {
+              const compObj = ASMS.Store.getById('salaryComponents', comp.componentId);
+              return `<div style="display:flex;gap:6px;padding:8px;background:var(--color-card-bg);border-radius:4px;align-items:center;">
+                <span style="flex:1;font-size:0.85rem;font-weight:500;">${compObj?.name || comp.componentId}</span>
+                <input type="number" class="emp-comp-amount" value="${comp.amount}" step="100000" style="width:120px;padding:4px 8px;border:1px solid var(--color-border);border-radius:3px;">
+                <button type="button" class="emp-remove-component" data-index="${idx}" class="btn btn--sm" style="padding:4px 8px;color:var(--color-danger);background:transparent;border:none;cursor:pointer;">✕</button>
+              </div>`;
+            }).join('') : '<p style="font-size:0.8rem;color:var(--color-text-tertiary);margin:0;">Chưa thêm thành phần</p>'}
+          </div>
+        </div>
+        <div style="margin-top:12px;padding:12px;background:var(--color-accent-bg);border-radius:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:600;font-size:0.9rem;">Tổng lương (dự tính):</span>
+            <span id="emp-modal-total-salary" style="font-size:1.1rem;font-weight:700;color:var(--color-accent);">${ASMS.Utils.formatCurrency(salaryDetail?.baseSalary || emp.salary || 0)}</span>
+          </div>
         </div>
       </div>
 
-      ${!isEdit ? `
-      <!-- Thông tin tài khoản đăng nhập (tạo tự động) -->
-      <div style="border-top:1px solid var(--color-border);margin-top:16px;padding-top:14px;">
-        <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px;">
-          <i data-lucide="shield-check" style="width:15px;height:15px;color:var(--color-accent);"></i>
-          <span style="font-size:0.82rem;font-weight:600;color:var(--color-text-primary);">Tài khoản đăng nhập</span>
-          <span style="font-size:0.75rem;color:var(--color-text-tertiary);margin-left:4px;">(tạo tự động khi thêm nhân viên)</span>
-        </div>
-        <div style="background:var(--color-bg-tertiary);border-radius:8px;padding:10px 14px;font-size:0.8rem;color:var(--color-text-secondary);line-height:1.7;">
-          • Tài khoản sẽ được tạo với email nhập ở trên<br>
-          • Mã kích hoạt (OTP) sẽ gửi đến email nhân viên<br>
-          • Nhân viên dùng OTP để đặt mật khẩu lần đầu<br>
-          • Trạng thái ban đầu: <strong style="color:var(--color-warning);">⏳ Chờ xác nhận</strong>
+      <!-- TAB 3: Phúc Lợi -->
+      <div class="emp-modal-tab-content" data-tab="benefits" style="display:none;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${(() => {
+            const benefits = ASMS.Store.getAll('benefits');
+            const empBenefits = isEdit ? ASMS.Store.query('employeeBenefits', b => b.employeeId === empId) : [];
+            const enrolledBenefitIds = empBenefits.map(b => b.benefitId);
+
+            return benefits.map(ben => `
+              <label style="display:flex;align-items:center;gap:10px;padding:10px;background:var(--color-bg-tertiary);border-radius:6px;cursor:pointer;">
+                <input type="checkbox" class="emp-benefit-checkbox" data-benefit-id="${ben.id}" ${enrolledBenefitIds.includes(ben.id) ? 'checked' : ''} style="width:16px;height:16px;">
+                <div style="flex:1;">
+                  <div style="font-weight:600;font-size:0.85rem;">${ben.name}</div>
+                  <div style="font-size:0.75rem;color:var(--color-text-tertiary);">${ASMS.Utils.formatCurrency(ben.costPerMonth)}/tháng • CT:${ben.employerCost}% | NV:${ben.employeeCost}%</div>
+                </div>
+              </label>
+            `).join('');
+          })()}
         </div>
       </div>
-      <!-- Hiển thị mật khẩu tạm sau khi tạo -->
-      <div id="emp-modal-pwd-result" style="display:none;margin-top:12px;padding:14px;background:var(--color-success-bg);border:1px solid var(--color-success);border-radius:8px;">
-        <div style="font-size:0.75rem;font-weight:700;color:var(--color-success);margin-bottom:8px;">✅ Tài khoản đã được tạo thành công</div>
-        <div style="font-size:0.8rem;color:var(--color-text-secondary);margin-bottom:6px;">Mật khẩu tạm thời (cấp cho nhân viên):</div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <code id="emp-modal-pwd-code" style="flex:1;font-size:1.1rem;font-weight:700;letter-spacing:3px;padding:8px 12px;background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:6px;color:var(--color-accent);"></code>
-          <button id="emp-modal-copy-pwd" type="button" class="btn btn--sm btn--secondary" title="Sao chép mật khẩu">
-            <i data-lucide="copy" style="width:14px;height:14px;"></i>
-          </button>
-        </div>
-        <div style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:8px;">⚠ Nhân viên sẽ bị yêu cầu đổi mật khẩu khi đăng nhập lần đầu.</div>
-      </div>
-      ` : ''}
     `;
 
     const modal = ASMS.Utils.createModal({
@@ -531,6 +591,8 @@ ASMS.Pages.Employees = {
         }
 
         const avatarInput = document.getElementById('emp-modal-avatar').value.trim();
+        const baseSalary = parseFloat(document.getElementById('emp-modal-base-salary')?.value) || parseFloat(document.getElementById('emp-modal-salary')?.value) || 0;
+
         const empData = {
           fullName:   name,
           position,
@@ -539,15 +601,61 @@ ASMS.Pages.Employees = {
           role:       document.getElementById('emp-modal-role').value,
           department: document.getElementById('emp-modal-dept').value.trim(),
           startDate:  document.getElementById('emp-modal-start').value,
-          salary:     parseFloat(document.getElementById('emp-modal-salary').value) || 0,
+          salary:     baseSalary,
           avatar:     avatarInput || name.split(' ').map(w => w[0]).slice(-2).join('').toUpperCase(),
         };
+
+        // Collect salary components from form
+        const components = [];
+        document.querySelectorAll('.emp-comp-amount').forEach((inp, idx) => {
+          const parent = inp.closest('div');
+          const amount = parseFloat(inp.value) || 0;
+          if (parent && parent.dataset.componentId) {
+            components.push({ componentId: parent.dataset.componentId, amount, note: '' });
+          }
+        });
+
+        // Collect selected benefits
+        const selectedBenefits = [];
+        document.querySelectorAll('.emp-benefit-checkbox:checked').forEach(cb => {
+          selectedBenefits.push(cb.dataset.benefitId);
+        });
 
         if (isEdit) {
           // --- Cập nhật nhân viên ---
           const newStatus = document.getElementById('emp-modal-status').value;
           empData.status = newStatus;
           ASMS.Store.update('employees', empId, empData);
+
+          // Cập nhật salary details
+          const salaryDetailId = emp.currentSalaryDetailId;
+          if (salaryDetailId) {
+            ASMS.Store.update('employeeSalaryDetails', salaryDetailId, {
+              baseSalary,
+              effectiveDate: document.getElementById('emp-modal-salary-date')?.value || emp.startDate || new Date().toISOString().split('T')[0],
+              components
+            });
+          }
+
+          // Cập nhật benefits
+          const currentBenefits = ASMS.Store.query('employeeBenefits', b => b.employeeId === empId);
+          currentBenefits.forEach(cb => {
+            if (!selectedBenefits.includes(cb.benefitId)) {
+              ASMS.Store.remove('employeeBenefits', cb.id);
+            }
+          });
+          selectedBenefits.forEach(benefitId => {
+            const exists = currentBenefits.find(cb => cb.benefitId === benefitId);
+            if (!exists) {
+              ASMS.Store.add('employeeBenefits', {
+                employeeId: empId,
+                benefitId,
+                enrollmentDate: new Date().toISOString().split('T')[0],
+                status: 'active',
+                notes: ''
+              });
+            }
+          });
 
           // Đồng bộ trạng thái user account nếu có
           const linkedUser = this._getLinkedUser(empId);
@@ -569,6 +677,28 @@ ASMS.Pages.Employees = {
 
           const newEmp = ASMS.Store.add('employees', empData);
 
+          // Tạo salary details
+          const salaryDetail = ASMS.Store.add('employeeSalaryDetails', {
+            employeeId: newEmp.id,
+            baseSalary,
+            effectiveDate: document.getElementById('emp-modal-salary-date')?.value || newEmp.startDate || new Date().toISOString().split('T')[0],
+            components
+          });
+
+          // Cập nhật employee với salary detail reference
+          ASMS.Store.update('employees', newEmp.id, { currentSalaryDetailId: salaryDetail.id });
+
+          // Thêm benefits
+          selectedBenefits.forEach(benefitId => {
+            ASMS.Store.add('employeeBenefits', {
+              employeeId: newEmp.id,
+              benefitId,
+              enrollmentDate: new Date().toISOString().split('T')[0],
+              status: 'active',
+              notes: ''
+            });
+          });
+
           // Tạo tài khoản đăng nhập
           const createResult = ASMS.Auth.createUser({
             email:      email,
@@ -579,7 +709,7 @@ ASMS.Pages.Employees = {
           });
 
           if (!createResult.success) {
-            ASMS.Store.delete('employees', newEmp.id);
+            ASMS.Store.remove('employees', newEmp.id);
             ASMS.Utils.showNotification('Lỗi tạo tài khoản: ' + createResult.error, 'error');
             return;
           }
@@ -619,6 +749,80 @@ ASMS.Pages.Employees = {
         if (window.lucide) lucide.createIcons();
       }
     });
+
+    // Add tab switching logic
+    setTimeout(() => {
+      // Tab buttons
+      document.querySelectorAll('.emp-modal-tab-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const tabName = e.target.dataset.tab;
+          document.querySelectorAll('.emp-modal-tab-btn').forEach(b => {
+            b.style.color = 'var(--color-text-secondary)';
+            b.style.borderBottom = 'none';
+            b.style.fontWeight = '500';
+          });
+          e.target.style.color = 'var(--color-accent)';
+          e.target.style.borderBottom = '2px solid var(--color-accent)';
+          e.target.style.fontWeight = '600';
+
+          document.querySelectorAll('.emp-modal-tab-content').forEach(tab => {
+            tab.style.display = tab.dataset.tab === tabName ? '' : 'none';
+          });
+        });
+      });
+
+      // Add component button
+      const addCompBtn = document.getElementById('emp-modal-add-component');
+      if (addCompBtn) {
+        addCompBtn.addEventListener('click', () => {
+          const components = ASMS.Store.getAll('salaryComponents');
+          const options = components.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+          const select = document.createElement('select');
+          select.innerHTML = options;
+          select.style.padding = '6px';
+
+          const choice = prompt('Chọn thành phần lương (hoặc nhập số):', components[0]?.id);
+          if (choice) {
+            const comp = ASMS.Store.getById('salaryComponents', choice);
+            if (comp) {
+              const list = document.getElementById('emp-modal-components-list');
+              const idx = list.children.length;
+              const div = document.createElement('div');
+              div.style.cssText = 'display:flex;gap:6px;padding:8px;background:var(--color-card-bg);border-radius:4px;align-items:center;';
+              div.innerHTML = `
+                <span style="flex:1;font-size:0.85rem;font-weight:500;">${comp.name}</span>
+                <input type="number" class="emp-comp-amount" value="${comp.defaultValue}" step="100000" style="width:120px;padding:4px 8px;border:1px solid var(--color-border);border-radius:3px;">
+                <button type="button" class="emp-remove-component" style="padding:4px 8px;color:var(--color-danger);background:transparent;border:none;cursor:pointer;">✕</button>
+              `;
+              div.dataset.componentId = comp.id;
+              list.appendChild(div);
+
+              // Remove handler
+              div.querySelector('.emp-remove-component').addEventListener('click', () => div.remove());
+            }
+          }
+        });
+      }
+
+      // Remove component buttons
+      document.querySelectorAll('.emp-remove-component').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.target.closest('div').remove();
+        });
+      });
+
+      // Total salary calculation
+      const updateTotal = () => {
+        const baseSalary = parseFloat(document.getElementById('emp-modal-base-salary')?.value || 0);
+        const components = Array.from(document.querySelectorAll('.emp-comp-amount')).reduce((sum, inp) => sum + (parseFloat(inp.value) || 0), 0);
+        const total = baseSalary + components;
+        const totalEl = document.getElementById('emp-modal-total-salary');
+        if (totalEl) totalEl.textContent = ASMS.Utils.formatCurrency(total);
+      };
+      document.getElementById('emp-modal-base-salary')?.addEventListener('input', updateTotal);
+      document.querySelectorAll('.emp-comp-amount').forEach(inp => inp.addEventListener('input', updateTotal));
+      updateTotal();
+    }, 100);
 
     modal.show();
     if (window.lucide) lucide.createIcons();

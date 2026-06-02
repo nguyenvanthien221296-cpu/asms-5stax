@@ -76,6 +76,10 @@ ASMS.Router = (() => {
       '/debt': 'Quản lý Công nợ',
       '/risk': 'Đánh giá Rủi ro',
       '/employees': 'Nhân viên & Lương',
+      '/salary-config': 'Cấu hình Lương',
+      '/benefits-config': 'Cấu hình Phúc lợi',
+      '/payroll-report': 'Báo cáo Lương',
+      '/payroll-history': 'Lịch sử Lương',
       '/activity': 'Nhật ký Hoạt động',
       '/reports': 'Báo cáo',
       '/settings': 'Cài đặt'

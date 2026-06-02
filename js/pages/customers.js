@@ -625,7 +625,7 @@ ASMS.Pages.Customers = {
               <tr>
                 <td>
                   <div style="display:flex;align-items:center;gap:8px;">
-                    ${ASMS.Utils.getAvatarHtml ? ASMS.Utils.getAvatarHtml(emp.fullName, 28) : `<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:var(--color-accent);">${(emp.fullName||'?').charAt(0)}</div>`}
+                    ${ASMS.Utils.getAvatarHtml ? ASMS.Utils.getAvatarHtml(emp.fullName, null, 'sm') :`<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:var(--color-accent);">${(emp.fullName||'?').charAt(0)}</div>`}
                     <div>
                       <div style="font-weight:600;font-size:0.82rem;">${ASMS.Utils.escapeHtml(emp.fullName)}</div>
                       <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(emp.id)}</div>

@@ -17,14 +17,17 @@ ASMS.API = (() => {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
+  // Helper: Parse endpoint to extract collection and id
+  function parseEndpoint(endpoint) {
+    const parts = endpoint.split('/').filter(Boolean);
+    return { collection: parts[0], id: parts[1] };
+  }
+
   // Mock API endpoints for future integration
   async function get(endpoint, params) {
     if (config.mode === 'local') {
       await delay(100);
-      // Route to local store
-      const parts = endpoint.split('/');
-      const collection = parts[1];
-      const id = parts[2];
+      const { collection, id } = parseEndpoint(endpoint);
       if (id) return { success: true, data: ASMS.Store.getById(collection, id) };
       return { success: true, data: ASMS.Store.getAll(collection) };
     }
@@ -44,7 +47,7 @@ ASMS.API = (() => {
   async function post(endpoint, data) {
     if (config.mode === 'local') {
       await delay(100);
-      const collection = endpoint.split('/')[1];
+      const { collection } = parseEndpoint(endpoint);
       return { success: true, data: ASMS.Store.add(collection, data) };
     }
     try {
@@ -59,10 +62,52 @@ ASMS.API = (() => {
     }
   }
 
-  // Payroll integration mock
+  async function put(endpoint, data) {
+    if (config.mode === 'local') {
+      await delay(100);
+      const { collection, id } = parseEndpoint(endpoint);
+      if (!id) return { success: false, error: 'ID required for PUT' };
+      return { success: true, data: ASMS.Store.update(collection, id, data) };
+    }
+    try {
+      const res = await fetch(config.baseUrl + endpoint, {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async function delete_(endpoint) {
+    if (config.mode === 'local') {
+      await delay(100);
+      const { collection, id } = parseEndpoint(endpoint);
+      if (!id) return { success: false, error: 'ID required for DELETE' };
+      return { success: true, deleted: ASMS.Store.remove(collection, id) };
+    }
+    try {
+      const res = await fetch(config.baseUrl + endpoint, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' }
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  // Payroll integration
   async function getPayrollData(employeeId, month, year) {
     await delay(200);
-    // Mock payroll data
+    // Use new payroll calculator if available
+    if (window.ASMS.PayrollCalculator && window.ASMS.PayrollCalculator.calculatePayroll) {
+      return ASMS.PayrollCalculator.calculatePayroll(employeeId, month, year);
+    }
+
+    // Fallback: old mock payroll data
     const employee = ASMS.Store.getById('employees', employeeId);
     if (!employee) return null;
     return {
@@ -78,6 +123,23 @@ ASMS.API = (() => {
     };
   }
 
+  // Payroll Summary & Reports
+  async function getPayrollSummary(month, year) {
+    await delay(200);
+    if (window.ASMS.PayrollCalculator && window.ASMS.PayrollCalculator.calculatePayrollSummary) {
+      return ASMS.PayrollCalculator.calculatePayrollSummary(month, year);
+    }
+    return { success: false, error: 'PayrollCalculator not initialized' };
+  }
+
+  async function getPayrollReport(month, year, breakdown = 'position') {
+    await delay(200);
+    if (window.ASMS.PayrollCalculator && window.ASMS.PayrollCalculator.generatePayrollReport) {
+      return ASMS.PayrollCalculator.generatePayrollReport(month, year, breakdown);
+    }
+    return { success: false, error: 'PayrollCalculator not initialized' };
+  }
+
   function setConfig(newConfig) {
     Object.assign(config, newConfig);
   }
@@ -86,5 +148,9 @@ ASMS.API = (() => {
     return { ...config };
   }
 
-  return { get, post, getPayrollData, setConfig, getConfig };
+  return {
+    get, post, put, delete: delete_,
+    getPayrollData, getPayrollSummary, getPayrollReport,
+    setConfig, getConfig
+  };
 })();
