@@ -763,11 +763,6 @@ ASMS.Pages.Reports = {
     container.innerHTML = `
       <h3 style="margin-bottom:16px;"><i data-lucide="building-2" style="width:20px;height:20px;vertical-align:middle;"></i> BÁO CÁO KHÁCH HÀNG</h3>
 
-      <div class="chart-container" style="margin-bottom:24px;">
-        <h4 style="margin-bottom:12px;">Doanh thu theo khách hàng</h4>
-        <canvas id="report-customer-chart"></canvas>
-      </div>
-
       <h4 style="margin-bottom:12px;">Chi tiết doanh thu & lợi nhuận</h4>
       <div class="table-container">
         <table class="data-table">
@@ -889,53 +884,6 @@ ASMS.Pages.Reports = {
           </table>
         </div>`}
     `;
-
-    const ctx = document.getElementById('report-customer-chart')?.getContext('2d');
-    if (ctx) {
-      const chart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: custData.map(c => c.name.length > 20 ? c.name.slice(0, 20) + '...' : c.name),
-          datasets: [
-            {
-              label: 'Doanh thu',
-              data: custData.map(c => c.totalRevenue),
-              backgroundColor: '#3fb950',
-              borderRadius: 4,
-              barPercentage: 0.5
-            },
-            {
-              label: 'Chi phí ước tính',
-              data: custData.map(c => c.estCost),
-              backgroundColor: '#f85149',
-              borderRadius: 4,
-              barPercentage: 0.5
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: { position: 'bottom', labels: { color: '#8b949e', padding: 16 } },
-            tooltip: {
-              callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ASMS.Utils.formatCurrency(ctx.raw)}` }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              ticks: {
-                color: '#8b949e',
-                callback: v => v >= 1000000 ? (v / 1000000).toFixed(0) + 'M' : v
-              },
-              grid: { color: 'rgba(139,148,158,0.1)' }
-            },
-            x: { ticks: { color: '#8b949e', maxRotation: 45 }, grid: { display: false } }
-          }
-        }
-      });
-      this._charts.push(chart);
-    }
 
     // Project P&L chart (doanh thu phân bổ vs chi phí nhân công)
     const pctx = document.getElementById('report-project-pnl-chart')?.getContext('2d');
