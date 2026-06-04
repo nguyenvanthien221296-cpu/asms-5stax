@@ -857,9 +857,6 @@ ASMS.Pages.Reports = {
       <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">So sánh giờ công, doanh thu và chi phí nhân công theo dự án (toàn bộ thời gian). Doanh thu khách hàng được phân bổ cho dự án theo tỉ lệ giờ công; chi phí = giờ công thực tế × đơn giá giờ nhân viên.</p>
       ${pnlRows.length === 0 ? `
         <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="scale"></i></div><div class="empty-state__title">Chưa có dữ liệu dự án</div></div>` : `
-        <div class="chart-container" style="margin-bottom:20px;">
-          <canvas id="report-project-pnl-chart"></canvas>
-        </div>
         <div class="table-container">
           <table class="data-table" style="font-size:0.82rem;">
             <thead>
@@ -889,33 +886,6 @@ ASMS.Pages.Reports = {
           </table>
         </div>`}
     `;
-
-    // Project P&L chart (doanh thu phân bổ vs chi phí nhân công)
-    const pctx = document.getElementById('report-project-pnl-chart')?.getContext('2d');
-    if (pctx && pnlRows.length) {
-      const pnlChart = new Chart(pctx, {
-        type: 'bar',
-        data: {
-          labels: pnlRows.map(r => r.projectName.length > 22 ? r.projectName.slice(0, 22) + '...' : r.projectName),
-          datasets: [
-            { label: 'Doanh thu phân bổ', data: pnlRows.map(r => r.allocRev), backgroundColor: '#3fb950', borderRadius: 4, barPercentage: 0.6 },
-            { label: 'Chi phí nhân công', data: pnlRows.map(r => r.cost), backgroundColor: '#f85149', borderRadius: 4, barPercentage: 0.6 }
-          ]
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: { position: 'bottom', labels: { color: '#8b949e', padding: 16 } },
-            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ASMS.Utils.formatCurrency(ctx.raw)}` } }
-          },
-          scales: {
-            y: { beginAtZero: true, ticks: { color: '#8b949e', callback: v => v >= 1000000 ? (v / 1000000).toFixed(0) + 'M' : v }, grid: { color: 'rgba(139,148,158,0.1)' } },
-            x: { ticks: { color: '#8b949e', maxRotation: 45 }, grid: { display: false } }
-          }
-        }
-      });
-      this._charts.push(pnlChart);
-    }
   },
 
   // ============ EXPORT ============
