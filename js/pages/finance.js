@@ -877,45 +877,50 @@ ASMS.Pages.Finance = (() => {
     const style = getComputedStyle(document.documentElement);
 
     charts.summaryLine = new Chart(canvas, {
-      type: 'line',
+      type: 'bar',
       data: {
         labels,
         datasets: [
           {
+            type: 'bar',
             label: 'Doanh thu',
             data: monthlyRev,
+            backgroundColor: '#3fb95099',
             borderColor: '#3fb950',
-            backgroundColor: '#3fb95020',
-            fill: false,
-            tension: 0.3,
-            pointRadius: 4,
-            pointHoverRadius: 6
+            borderWidth: 1,
+            borderRadius: 4,
+            order: 2
           },
           {
+            type: 'bar',
             label: 'Chi phí',
             data: monthlyExp,
+            backgroundColor: '#f8514999',
             borderColor: '#f85149',
-            backgroundColor: '#f8514920',
-            fill: false,
-            tension: 0.3,
-            pointRadius: 4,
-            pointHoverRadius: 6
+            borderWidth: 1,
+            borderRadius: 4,
+            order: 2
           },
           {
+            type: 'line',
             label: 'Lợi nhuận',
             data: monthlyProfit,
             borderColor: '#58a6ff',
-            backgroundColor: '#58a6ff20',
-            fill: true,
+            backgroundColor: '#58a6ff22',
+            fill: false,
             tension: 0.3,
-            pointRadius: 4,
-            pointHoverRadius: 6
+            borderWidth: 2.5,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#58a6ff',
+            order: 0
           }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { position: 'top', labels: { color: style.getPropertyValue('--color-text-secondary').trim() || '#8b949e', usePointStyle: true, padding: 16 } },
           tooltip: {
@@ -1044,10 +1049,87 @@ ASMS.Pages.Finance = (() => {
     modal.show();
   }
 
+  // ─── Danh mục chi phí (mặc định + đã dùng + tùy chỉnh) ─────
+  const DEFAULT_EXP_CATEGORIES = ['Lương', 'Văn phòng', 'Phần mềm', 'Điện nước', 'Tiếp khách', 'VPP', 'Đào tạo', 'Vận chuyển', 'Bảo hiểm', 'Khác'];
+  const EXP_CAT_KEY = 'asms_exp_categories_custom';
+  function getCustomExpCategories() { try { const a = JSON.parse(localStorage.getItem(EXP_CAT_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+  function saveCustomExpCategories(list) { localStorage.setItem(EXP_CAT_KEY, JSON.stringify([...new Set(list.filter(Boolean))])); }
+  function getUsedExpCategories() { return ASMS.Store.getAll('expenses').map(e => e.category).filter(Boolean); }
+  function getAllExpCategories() { return [...new Set([...DEFAULT_EXP_CATEGORIES, ...getCustomExpCategories(), ...getUsedExpCategories()])]; }
+  function addCustomExpCategory(name) {
+    name = (name || '').trim(); if (!name) return false;
+    if (getAllExpCategories().includes(name)) return false;
+    const c = getCustomExpCategories(); c.push(name); saveCustomExpCategories(c); return true;
+  }
+
+  // Modal quản lý danh mục tùy chỉnh (sửa tên / xóa). onClose để refresh dropdown.
+  function showExpenseCategoryManager(onClose) {
+    const render = () => {
+      const custom = getCustomExpCategories();
+      const usedCount = (cat) => ASMS.Store.query('expenses', e => e.category === cat).length;
+      const rows = custom.length === 0
+        ? `<p style="color:var(--color-text-secondary);font-size:0.85rem;padding:10px 0;">Chưa có danh mục tùy chỉnh. Danh mục mặc định không thể sửa/xóa.</p>`
+        : custom.map(c => `
+            <div class="exp-cat-row" data-cat="${escapeHtml(c)}" style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--color-border);">
+              <input class="form-input exp-cat-name" value="${escapeHtml(c)}" style="flex:1;">
+              <span style="font-size:0.72rem;color:var(--color-text-tertiary);white-space:nowrap;">${usedCount(c)} khoản</span>
+              <button class="btn btn--icon btn--sm exp-cat-save" title="Lưu tên"><i data-lucide="check" style="width:14px;height:14px;"></i></button>
+              <button class="btn btn--icon btn--sm btn--danger exp-cat-del" title="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
+            </div>`).join('');
+      const defaults = DEFAULT_EXP_CATEGORIES.map(c => `<span class="badge badge--neutral" style="font-size:0.72rem;">${escapeHtml(c)}</span>`).join(' ');
+      return `
+        <p style="font-size:0.82rem;color:var(--color-text-secondary);margin:0 0 10px;">Danh mục tùy chỉnh (có thể đổi tên / xóa). Đổi tên sẽ cập nhật cả các khoản chi phí đang dùng.</p>
+        <div id="exp-cat-list">${rows}</div>
+        <div style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--color-border);">
+          <div style="font-size:0.74rem;color:var(--color-text-tertiary);margin-bottom:6px;">Danh mục mặc định (cố định):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">${defaults}</div>
+        </div>`;
+    };
+
+    const modal = createModal({
+      title: '<i data-lucide="tags" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Quản lý danh mục chi phí',
+      content: render(),
+      hideFooter: true
+    });
+    modal.show();
+    setTimeout(() => {
+      if (window.lucide) lucide.createIcons();
+      const overlay = document.querySelector('.modal-overlay:last-of-type');
+      if (!overlay) return;
+      const rebind = () => { const o = document.querySelector('.modal-overlay:last-of-type'); if (o) { o.querySelector('.modal__body').innerHTML = render(); if (window.lucide) lucide.createIcons(); wire(o); } };
+      const wire = (o) => {
+        o.querySelectorAll('.exp-cat-save').forEach(btn => btn.addEventListener('click', () => {
+          const row = btn.closest('.exp-cat-row'); const oldName = row.dataset.cat; const newName = row.querySelector('.exp-cat-name').value.trim();
+          if (!newName || newName === oldName) return;
+          // cập nhật danh sách custom
+          const list = getCustomExpCategories().map(x => x === oldName ? newName : x); saveCustomExpCategories(list);
+          // cập nhật các khoản chi phí đang dùng
+          ASMS.Store.query('expenses', e => e.category === oldName).forEach(e => ASMS.Store.update('expenses', e.id, { category: newName }));
+          showNotification(`Đã đổi "${oldName}" → "${newName}"`, 'success'); rebind();
+        }));
+        o.querySelectorAll('.exp-cat-del').forEach(btn => btn.addEventListener('click', async () => {
+          const row = btn.closest('.exp-cat-row'); const name = row.dataset.cat;
+          const used = ASMS.Store.query('expenses', e => e.category === name).length;
+          const ok = await showConfirm(`Xóa danh mục "${name}"?`, used > 0 ? `Có ${used} khoản chi phí đang dùng danh mục này (chúng sẽ chuyển về "Khác").` : '', { okLabel: 'Xóa', cancelLabel: 'Hủy', okClass: 'btn--danger' });
+          if (!ok) return;
+          saveCustomExpCategories(getCustomExpCategories().filter(x => x !== name));
+          if (used > 0) ASMS.Store.query('expenses', e => e.category === name).forEach(e => ASMS.Store.update('expenses', e.id, { category: 'Khác' }));
+          showNotification(`Đã xóa danh mục "${name}"`, 'success'); rebind();
+        }));
+      };
+      wire(overlay);
+    }, 60);
+
+    // khi đóng manager → refresh
+    const _origRemove = () => { if (typeof onClose === 'function') onClose(); };
+    const ov = document.querySelector('.modal-overlay:last-of-type');
+    if (ov) ov.addEventListener('click', (e) => { if (e.target.closest('#modal-close-btn') || e.target === ov) setTimeout(_origRemove, 50); });
+  }
+
   function showExpenseModal(expenseId) {
     const isEdit = !!expenseId;
     const expense = isEdit ? ASMS.Store.getById('expenses', expenseId) : {};
-    const categories = ['Lương', 'Văn phòng', 'Phần mềm', 'Điện nước', 'Tiếp khách', 'VPP', 'Đào tạo', 'Vận chuyển', 'Bảo hiểm', 'Khác'];
+    const categories = getAllExpCategories();
     const today = new Date().toISOString().split('T')[0];
 
     const content = `
@@ -1061,10 +1143,15 @@ ASMS.Pages.Finance = (() => {
           <input class="form-input" id="exp-amount" type="number" min="0" value="${expense.amount || ''}" placeholder="0" required>
         </div>
         <div class="form-group" style="flex:1;">
-          <label class="form-label">Danh mục</label>
+          <label class="form-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span>Danh mục</span>
+            <button type="button" id="exp-cat-manage" class="btn btn--xs btn--ghost" style="font-size:0.68rem;border:1px solid var(--color-border);border-radius:5px;padding:1px 7px;">⚙ Quản lý</button>
+          </label>
           <select class="form-select" id="exp-category">
-            ${categories.map(c => `<option value="${c}" ${expense.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            ${categories.map(c => `<option value="${escapeHtml(c)}" ${expense.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            <option value="__new__">➕ Thêm danh mục mới…</option>
           </select>
+          <input class="form-input" id="exp-new-cat" placeholder="Nhập tên danh mục mới" style="display:none;margin-top:6px;">
         </div>
       </div>
       <div class="form-group">
@@ -1079,8 +1166,14 @@ ASMS.Pages.Finance = (() => {
       onSave: (overlay, hide) => {
         const description = overlay.querySelector('#exp-description').value.trim();
         const amount = parseInt(overlay.querySelector('#exp-amount').value, 10);
-        const category = overlay.querySelector('#exp-category').value;
+        let category = overlay.querySelector('#exp-category').value;
         const date = overlay.querySelector('#exp-date').value;
+
+        if (category === '__new__') {
+          category = (overlay.querySelector('#exp-new-cat').value || '').trim();
+          if (!category) { showNotification('Vui lòng nhập tên danh mục mới', 'warning'); return; }
+          addCustomExpCategory(category);
+        }
 
         if (!description || !amount) {
           showNotification('Vui lòng điền đầy đủ thông tin bắt buộc', 'warning');
@@ -1104,6 +1197,26 @@ ASMS.Pages.Finance = (() => {
       }
     });
     modal.show();
+
+    setTimeout(() => {
+      const sel = document.getElementById('exp-category');
+      const newInput = document.getElementById('exp-new-cat');
+      sel?.addEventListener('change', () => {
+        const isNew = sel.value === '__new__';
+        if (newInput) { newInput.style.display = isNew ? '' : 'none'; if (isNew) newInput.focus(); }
+      });
+      document.getElementById('exp-cat-manage')?.addEventListener('click', () => {
+        const prev = sel ? sel.value : '';
+        showExpenseCategoryManager(() => {
+          // refresh dropdown options sau khi quản lý danh mục
+          if (!sel) return;
+          const cats = getAllExpCategories();
+          const keep = cats.includes(prev) ? prev : (cats[0] || '');
+          sel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}" ${c === keep ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('') + '<option value="__new__">➕ Thêm danh mục mới…</option>';
+        });
+      });
+      if (window.lucide) lucide.createIcons();
+    }, 60);
   }
 
   // ─── REFRESH ─────────────────────────────────────────
