@@ -658,10 +658,38 @@ ASMS.Pages.Reports = {
   },
 
   // ============ CUSTOMER REPORT ============
+  // ── Customer report helpers (thời gian xử lý & lãi/lỗ dự án) ──
+  _taskLaborCost(t, employees) {
+    const emp = employees.find(e => e.id === t.assigneeId);
+    const base = emp ? (emp.salaryBase || emp.salary || 0) : 0;
+    const hourlyRate = base ? Math.round(base / 160) : 150000;
+    return (t.actualHours || 0) * hourlyRate;
+  },
+
+  _taskInRange(t, from, to) {
+    const start = t.startDate || (t.createdAt || '').split('T')[0] || '';
+    if (to && start && start > to) return false;             // bắt đầu sau kỳ
+    if (from && t.completedDate && t.completedDate < from) return false; // hoàn thành trước kỳ
+    return true;
+  },
+
+  _taskTimeliness(t) {
+    const today = new Date().toISOString().split('T')[0];
+    if (t.status === 'completed' && t.completedDate) {
+      if (t.dueDate && t.completedDate > t.dueDate) return { label: 'Trễ hạn', color: 'var(--color-danger)' };
+      return { label: 'Đúng hạn', color: 'var(--color-success)' };
+    }
+    if (t.dueDate && t.dueDate < today) return { label: 'Quá hạn', color: 'var(--color-danger)' };
+    return { label: 'Đang xử lý', color: 'var(--color-text-tertiary)' };
+  },
+
   _renderCustomerReport(container) {
+    const { from, to } = this._getDateRange();
     const customers = ASMS.Store.query('customers', c => c.contractStatus === 'active');
     const invoices = ASMS.Store.getAll('invoices');
     const expenses = ASMS.Store.getAll('expenses');
+    const employees = ASMS.Store.getAll('employees');
+    const allProjects = ASMS.Store.getAll('projects');
 
     // Revenue per customer
     const custData = customers.map(c => {
@@ -685,6 +713,52 @@ ASMS.Pages.Reports = {
         margin: totalRevenue > 0 ? Math.round((profit / totalRevenue) * 100) : 0
       };
     }).sort((a, b) => b.totalRevenue - a.totalRevenue);
+
+    // ── Thời gian xử lý: top-level tasks theo KH, lọc theo kỳ ──
+    const timeData = customers.map(c => {
+      const tasks = ASMS.Store.query('tasks', t => t.customerId === c.id && !t.parentId)
+        .filter(t => this._taskInRange(t, from, to));
+      const sumEst = tasks.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+      const sumAct = tasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+      const onTime = tasks.filter(t => this._taskTimeliness(t).label === 'Đúng hạn').length;
+      const doneCount = tasks.filter(t => t.status === 'completed').length;
+      return { id: c.id, name: c.name, tasks, sumEst, sumAct, onTime, doneCount };
+    }).filter(c => c.tasks.length > 0);
+
+    // ── Lãi/Lỗ theo dự án (toàn bộ, doanh thu KH phân bổ theo tỉ lệ giờ công) ──
+    const pnlRows = [];
+    customers.forEach(c => {
+      const custRevenue = invoices.filter(i => i.customerId === c.id && i.status === 'paid').reduce((s, i) => s + i.amount, 0);
+      const custTasks = ASMS.Store.query('tasks', t => t.customerId === c.id && !t.parentId);
+      const custTotalHours = custTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+      const byProj = {};
+      custTasks.forEach(t => {
+        const key = t.projectId || '_none_';
+        if (!byProj[key]) byProj[key] = { hours: 0, cost: 0, count: 0 };
+        byProj[key].hours += (t.actualHours || 0);
+        byProj[key].cost += this._taskLaborCost(t, employees);
+        byProj[key].count++;
+      });
+      Object.entries(byProj).forEach(([pid, d]) => {
+        const proj = pid === '_none_' ? null : allProjects.find(p => p.id === pid);
+        const allocRev = custTotalHours > 0 ? Math.round(custRevenue * d.hours / custTotalHours) : 0;
+        const profit = allocRev - d.cost;
+        pnlRows.push({
+          projectName: proj ? proj.name : '(Không thuộc dự án)',
+          customerName: c.name,
+          hours: d.hours,
+          taskCount: d.count,
+          allocRev,
+          cost: d.cost,
+          profit,
+          margin: allocRev > 0 ? Math.round(profit / allocRev * 100) : (profit < 0 ? -100 : 0)
+        });
+      });
+    });
+    pnlRows.sort((a, b) => a.profit - b.profit); // lỗ lên đầu để dễ nhận diện
+    this._customerReportCache = { custData, timeData, pnlRows };
+
+    const fmtH = h => (Math.round((h || 0) * 10) / 10) + 'h';
 
     container.innerHTML = `
       <h3 style="margin-bottom:16px;"><i data-lucide="building-2" style="width:20px;height:20px;vertical-align:middle;"></i> BÁO CÁO KHÁCH HÀNG</h3>
@@ -729,6 +803,91 @@ ASMS.Pages.Reports = {
           </tbody>
         </table>
       </div>
+
+      <!-- ⏱️ Thời gian xử lý công việc theo khách hàng -->
+      <h4 style="margin:32px 0 6px;"><i data-lucide="clock" style="width:18px;height:18px;vertical-align:middle;"></i> Thời gian xử lý công việc theo khách hàng</h4>
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">Giờ công thực tế vs ước tính cho từng công việc (lọc theo kỳ đã chọn). Chênh lệch dương = vượt giờ ước tính.</p>
+      ${timeData.length === 0 ? `
+        <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="clock"></i></div><div class="empty-state__title">Không có công việc trong kỳ</div></div>` : `
+        <div class="table-container">
+          <table class="data-table" style="font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th>Công việc</th><th>Dự án</th><th>Phụ trách</th>
+                <th style="text-align:right;">Giờ ước tính</th>
+                <th style="text-align:right;">Giờ thực tế</th>
+                <th style="text-align:right;">Chênh lệch</th>
+                <th style="text-align:center;">Tiến độ / Hạn</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${timeData.map(c => {
+                const proj = id => { const p = allProjects.find(x => x.id === id); return p ? p.name : '—'; };
+                const empName = id => { const e = employees.find(x => x.id === id); return e ? e.fullName : '—'; };
+                const header = `
+                  <tr style="background:var(--color-bg-tertiary);font-weight:700;">
+                    <td colspan="3"><i data-lucide="building-2" style="width:13px;height:13px;vertical-align:-2px;"></i> ${ASMS.Utils.escapeHtml(c.name)} <span style="font-weight:400;color:var(--color-text-tertiary);">· ${c.tasks.length} CV · HT ${c.doneCount} · đúng hạn ${c.onTime}/${c.tasks.length}</span></td>
+                    <td style="text-align:right;">${fmtH(c.sumEst)}</td>
+                    <td style="text-align:right;">${fmtH(c.sumAct)}</td>
+                    <td style="text-align:right;">${(() => { const d = c.sumAct - c.sumEst; return `<span style="color:${d > 0 ? 'var(--color-danger)' : d < 0 ? 'var(--color-success)' : 'var(--color-text-tertiary)'};">${d > 0 ? '+' : ''}${fmtH(d)}</span>`; })()}</td>
+                    <td></td>
+                  </tr>`;
+                const rows = c.tasks.map(t => {
+                  const d = (t.actualHours || 0) - (t.estimatedHours || 0);
+                  const tl = this._taskTimeliness(t);
+                  return `
+                    <tr>
+                      <td style="padding-left:18px;">${ASMS.Utils.escapeHtml(t.title || '—')}</td>
+                      <td style="color:var(--color-text-secondary);">${ASMS.Utils.escapeHtml(proj(t.projectId))}</td>
+                      <td>${ASMS.Utils.escapeHtml(empName(t.assigneeId))}</td>
+                      <td style="text-align:right;">${fmtH(t.estimatedHours)}</td>
+                      <td style="text-align:right;">${fmtH(t.actualHours)}</td>
+                      <td style="text-align:right;color:${d > 0 ? 'var(--color-danger)' : d < 0 ? 'var(--color-success)' : 'var(--color-text-tertiary)'};">${d > 0 ? '+' : ''}${fmtH(d)}</td>
+                      <td style="text-align:center;"><span style="color:${tl.color};font-weight:600;">${tl.label}</span></td>
+                    </tr>`;
+                }).join('');
+                return header + rows;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`}
+
+      <!-- 📊 Lãi/Lỗ theo dự án -->
+      <h4 style="margin:32px 0 6px;"><i data-lucide="scale" style="width:18px;height:18px;vertical-align:middle;"></i> Lãi/Lỗ theo dự án</h4>
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">So sánh giờ công, doanh thu và chi phí nhân công theo dự án (toàn bộ thời gian). Doanh thu khách hàng được phân bổ cho dự án theo tỉ lệ giờ công; chi phí = giờ công thực tế × đơn giá giờ nhân viên.</p>
+      ${pnlRows.length === 0 ? `
+        <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="scale"></i></div><div class="empty-state__title">Chưa có dữ liệu dự án</div></div>` : `
+        <div class="chart-container" style="margin-bottom:20px;">
+          <canvas id="report-project-pnl-chart"></canvas>
+        </div>
+        <div class="table-container">
+          <table class="data-table" style="font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th>Dự án</th><th>Khách hàng</th>
+                <th style="text-align:right;">Giờ công</th>
+                <th style="text-align:right;">Doanh thu phân bổ</th>
+                <th style="text-align:right;">Chi phí nhân công</th>
+                <th style="text-align:right;">Lợi nhuận</th>
+                <th style="text-align:center;">Biên LN</th>
+                <th style="text-align:center;">Kết quả</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pnlRows.map(r => `
+                <tr>
+                  <td><strong>${ASMS.Utils.escapeHtml(r.projectName)}</strong></td>
+                  <td style="color:var(--color-text-secondary);">${ASMS.Utils.escapeHtml(r.customerName)}</td>
+                  <td style="text-align:right;">${fmtH(r.hours)} <span style="color:var(--color-text-tertiary);font-size:0.7rem;">(${r.taskCount})</span></td>
+                  <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(r.allocRev)}</td>
+                  <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(r.cost)}</td>
+                  <td style="text-align:right;color:${r.profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)'};"><strong>${ASMS.Utils.formatCurrency(r.profit)}</strong></td>
+                  <td style="text-align:center;color:${r.margin >= 20 ? 'var(--color-success)' : r.margin >= 0 ? 'var(--color-warning)' : 'var(--color-danger)'};font-weight:600;">${r.margin}%</td>
+                  <td style="text-align:center;"><span class="badge ${r.profit >= 0 ? 'badge--success' : 'badge--danger'}">${r.profit >= 0 ? 'Lãi' : 'Lỗ'}</span></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`}
     `;
 
     const ctx = document.getElementById('report-customer-chart')?.getContext('2d');
@@ -776,6 +935,33 @@ ASMS.Pages.Reports = {
         }
       });
       this._charts.push(chart);
+    }
+
+    // Project P&L chart (doanh thu phân bổ vs chi phí nhân công)
+    const pctx = document.getElementById('report-project-pnl-chart')?.getContext('2d');
+    if (pctx && pnlRows.length) {
+      const pnlChart = new Chart(pctx, {
+        type: 'bar',
+        data: {
+          labels: pnlRows.map(r => r.projectName.length > 22 ? r.projectName.slice(0, 22) + '...' : r.projectName),
+          datasets: [
+            { label: 'Doanh thu phân bổ', data: pnlRows.map(r => r.allocRev), backgroundColor: '#3fb950', borderRadius: 4, barPercentage: 0.6 },
+            { label: 'Chi phí nhân công', data: pnlRows.map(r => r.cost), backgroundColor: '#f85149', borderRadius: 4, barPercentage: 0.6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#8b949e', padding: 16 } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ASMS.Utils.formatCurrency(ctx.raw)}` } }
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { color: '#8b949e', callback: v => v >= 1000000 ? (v / 1000000).toFixed(0) + 'M' : v }, grid: { color: 'rgba(139,148,158,0.1)' } },
+            x: { ticks: { color: '#8b949e', maxRotation: 45 }, grid: { display: false } }
+          }
+        }
+      });
+      this._charts.push(pnlChart);
     }
   },
 
@@ -868,37 +1054,44 @@ ASMS.Pages.Reports = {
   },
 
   _exportCustomerReport() {
-    const customers = ASMS.Store.query('customers', c => c.contractStatus === 'active');
-    const invoices = ASMS.Store.getAll('invoices');
-    const expenses = ASMS.Store.getAll('expenses');
-    const totalFees = customers.reduce((s, c) => s + c.monthlyFee, 0);
-    const totalExpense = expenses.reduce((s, e) => s + e.amount, 0);
+    if (!window.XLSX) { ASMS.Utils.showNotification('Thư viện xuất Excel chưa được tải', 'error'); return; }
+    const cache = this._customerReportCache;
+    if (!cache) { ASMS.Utils.showNotification('Vui lòng tạo báo cáo trước khi xuất', 'warning'); return; }
+    const { custData, timeData, pnlRows } = cache;
+    const employees = ASMS.Store.getAll('employees');
+    const allProjects = ASMS.Store.getAll('projects');
+    const empName = id => { const e = employees.find(x => x.id === id); return e ? e.fullName : ''; };
+    const projName = id => { const p = allProjects.find(x => x.id === id); return p ? p.name : ''; };
 
-    const data = customers.map(c => {
-      const custInv = invoices.filter(i => i.customerId === c.id);
-      const totalRevenue = custInv.filter(i => i.status === 'paid').reduce((s, i) => s + i.amount, 0);
-      const pending = custInv.filter(i => i.status !== 'paid').reduce((s, i) => s + i.amount, 0);
-      const estCost = totalFees > 0 ? Math.round(totalExpense * (c.monthlyFee / totalFees)) : 0;
-      return {
-        name: c.name,
-        monthlyFee: c.monthlyFee,
-        totalRevenue,
-        pending,
-        estCost,
-        profit: totalRevenue - estCost,
-        margin: totalRevenue > 0 ? Math.round(((totalRevenue - estCost) / totalRevenue) * 100) : 0
-      };
-    });
-    const columns = [
-      { label: 'Khách hàng', key: 'name' },
-      { label: 'Phí/tháng', key: 'monthlyFee' },
-      { label: 'Doanh thu đã thu', key: 'totalRevenue' },
-      { label: 'Còn phải thu', key: 'pending' },
-      { label: 'Chi phí ước tính', key: 'estCost' },
-      { label: 'Lợi nhuận', key: 'profit' },
-      { label: 'Biên LN (%)', key: 'margin' }
-    ];
-    ASMS.Utils.exportToExcel(data, columns, 'BaoCao_KhachHang');
+    const aoa = (header, rows) => XLSX.utils.aoa_to_sheet([header, ...rows]);
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1 — Doanh thu & lợi nhuận theo KH
+    XLSX.utils.book_append_sheet(wb, aoa(
+      ['Khách hàng', 'Phí/tháng', 'Doanh thu đã thu', 'Còn phải thu', 'Chi phí ước tính', 'Lợi nhuận', 'Biên LN (%)'],
+      custData.map(c => [c.name, c.monthlyFee, c.totalRevenue, c.pendingRevenue, c.estCost, c.profit, c.margin])
+    ), 'DT theo KH');
+
+    // Sheet 2 — Thời gian xử lý công việc
+    const timeRows = [];
+    timeData.forEach(c => c.tasks.forEach(t => {
+      timeRows.push([c.name, t.title || '', projName(t.projectId), empName(t.assigneeId),
+        t.estimatedHours || 0, t.actualHours || 0, (t.actualHours || 0) - (t.estimatedHours || 0),
+        t.status || '', this._taskTimeliness(t).label]);
+    }));
+    XLSX.utils.book_append_sheet(wb, aoa(
+      ['Khách hàng', 'Công việc', 'Dự án', 'Phụ trách', 'Giờ ước tính', 'Giờ thực tế', 'Chênh lệch giờ', 'Trạng thái', 'Tiến độ/Hạn'],
+      timeRows
+    ), 'Thoi gian xu ly');
+
+    // Sheet 3 — Lãi/Lỗ theo dự án
+    XLSX.utils.book_append_sheet(wb, aoa(
+      ['Dự án', 'Khách hàng', 'Giờ công', 'Số CV', 'Doanh thu phân bổ', 'Chi phí nhân công', 'Lợi nhuận', 'Biên LN (%)', 'Kết quả'],
+      pnlRows.map(r => [r.projectName, r.customerName, r.hours, r.taskCount, r.allocRev, r.cost, r.profit, r.margin, r.profit >= 0 ? 'Lãi' : 'Lỗ'])
+    ), 'Lai-Lo du an');
+
+    XLSX.writeFile(wb, `BaoCao_KhachHang_${ASMS.Utils.formatDate(new Date(), 'iso')}.xlsx`);
+    ASMS.Utils.showNotification('Đã xuất báo cáo khách hàng (3 sheet)!', 'success');
   },
 
   // ============================================================

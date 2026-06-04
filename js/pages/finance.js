@@ -11,6 +11,7 @@ ASMS.Pages.Finance = (() => {
   let invoiceFilters = { period: 'all', customer: '', category: '' };
   let expenseFilters = { period: 'all', category: '' };
   let summaryFilters = { customer: '' };
+  let planFilters = { year: new Date().getFullYear() };
   let invoiceSortCol = 'issueDate';
   let invoiceSortDir = 'desc';
   let expenseSortCol = 'date';
@@ -102,6 +103,9 @@ ASMS.Pages.Finance = (() => {
         <button class="tab-btn" data-tab="position">
           <i data-lucide="scale" style="width:15px;height:15px"></i> Tình hình TC
         </button>
+        <button class="tab-btn" data-tab="plan">
+          <i data-lucide="target" style="width:15px;height:15px"></i> Doanh thu kế hoạch
+        </button>
       </div>
 
       <div class="tab-content" id="tab-revenue" style="display:block;">
@@ -115,6 +119,9 @@ ASMS.Pages.Finance = (() => {
       </div>
       <div class="tab-content" id="tab-position" style="display:none;">
         ${renderPositionTab()}
+      </div>
+      <div class="tab-content" id="tab-plan" style="display:none;">
+        ${renderPlanTab()}
       </div>
     `;
   }
@@ -946,6 +953,242 @@ ASMS.Pages.Finance = (() => {
     });
   }
 
+  // ─── PLAN TAB (Doanh thu kế hoạch — Kế hoạch vs Thực hiện) ───────────
+  function getPlanData(year) {
+    const plans = ASMS.Store.query('revenuePlans', p => p.year === year);
+    const months = Array(12).fill(0);
+    const byCustomer = {}, byService = {};
+    plans.forEach(p => {
+      let custAnnual = 0;
+      (p.lines || []).forEach(l => {
+        const lineAnnual = (l.months || []).reduce((s, m) => s + (+m || 0), 0);
+        (l.months || []).forEach((m, i) => months[i] += (+m || 0));
+        byService[l.service] = (byService[l.service] || 0) + lineAnnual;
+        custAnnual += lineAnnual;
+      });
+      byCustomer[p.customerId] = (byCustomer[p.customerId] || 0) + custAnnual;
+    });
+    return { months, byCustomer, byService, total: months.reduce((s, m) => s + m, 0) };
+  }
+
+  function getActualData(year) {
+    const invoices = ASMS.Store.getAll('invoices').filter(i => i.issueDate && new Date(i.issueDate).getFullYear() === year);
+    const months = Array(12).fill(0);
+    const byCustomer = {}, byService = {};
+    invoices.forEach(i => {
+      const amt = i.amount || 0;
+      months[new Date(i.issueDate).getMonth()] += amt;
+      byCustomer[i.customerId] = (byCustomer[i.customerId] || 0) + amt;
+      const cat = i.category || 'Khác';
+      byService[cat] = (byService[cat] || 0) + amt;
+    });
+    return { months, byCustomer, byService, total: months.reduce((s, m) => s + m, 0) };
+  }
+
+  function planPct(actual, plan) {
+    if (plan > 0) return actual / plan * 100;
+    return actual > 0 ? 100 : 0;
+  }
+
+  function planPctCell(actual, plan) {
+    const pct = planPct(actual, plan);
+    const color = pct >= 100 ? 'var(--color-success)' : pct >= 70 ? 'var(--color-warning)' : 'var(--color-danger)';
+    return `<span style="font-weight:700;color:${color};">${pct.toFixed(1)}%</span>`;
+  }
+
+  function varianceCell(actual, plan) {
+    const v = actual - plan;
+    const color = v >= 0 ? 'var(--color-success)' : 'var(--color-danger)';
+    return `<span style="color:${color};">${v >= 0 ? '+' : ''}${formatCurrency(v)}</span>`;
+  }
+
+  function renderPlanTab() {
+    const year = planFilters.year;
+    const plan = getPlanData(year);
+    const actual = getActualData(year);
+    const pct = planPct(actual.total, plan.total);
+
+    const years = Array.from(new Set([year - 2, year - 1, year, year + 1])).sort((a, b) => a - b);
+    const yearOpts = years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>Năm ${y}</option>`).join('');
+
+    // Bảng theo khách hàng (chính xác theo customerId)
+    const custIds = Array.from(new Set([...Object.keys(plan.byCustomer), ...Object.keys(actual.byCustomer)]));
+    custIds.sort((a, b) => (plan.byCustomer[b] || 0) - (plan.byCustomer[a] || 0));
+    const custRows = custIds.map(id => {
+      const pl = plan.byCustomer[id] || 0, ac = actual.byCustomer[id] || 0;
+      return `<tr>
+        <td>${escapeHtml(getCustomerName(id))}</td>
+        <td style="text-align:right;">${formatCurrency(pl)}</td>
+        <td style="text-align:right;">${formatCurrency(ac)}</td>
+        <td style="text-align:right;">${varianceCell(ac, pl)}</td>
+        <td style="text-align:right;">${planPctCell(ac, pl)}</td>
+      </tr>`;
+    }).join('');
+
+    // Bảng theo dịch vụ (best-effort: kế hoạch theo tên dịch vụ, thực hiện theo danh mục hóa đơn)
+    const svcKeys = Array.from(new Set([...Object.keys(plan.byService), ...Object.keys(actual.byService)]));
+    svcKeys.sort((a, b) => (plan.byService[b] || 0) - (plan.byService[a] || 0));
+    const svcRows = svcKeys.map(s => {
+      const pl = plan.byService[s] || 0, ac = actual.byService[s] || 0;
+      return `<tr>
+        <td>${escapeHtml(s)}</td>
+        <td style="text-align:right;">${formatCurrency(pl)}</td>
+        <td style="text-align:right;">${formatCurrency(ac)}</td>
+        <td style="text-align:right;">${varianceCell(ac, pl)}</td>
+        <td style="text-align:right;">${planPctCell(ac, pl)}</td>
+      </tr>`;
+    }).join('');
+
+    // Bảng theo tháng
+    const monthRows = Array.from({ length: 12 }, (_, i) => {
+      const pl = plan.months[i], ac = actual.months[i];
+      return `<tr>
+        <td>${getMonthLabel(i)}</td>
+        <td style="text-align:right;">${formatCurrency(pl)}</td>
+        <td style="text-align:right;">${formatCurrency(ac)}</td>
+        <td style="text-align:right;">${varianceCell(ac, pl)}</td>
+        <td style="text-align:right;">${planPctCell(ac, pl)}</td>
+      </tr>`;
+    }).join('');
+
+    return `
+      <div class="filter-bar" style="margin-bottom:var(--space-4);">
+        <div class="filter-group">
+          <label class="form-label">Năm kế hoạch</label>
+          <select class="form-select" id="plan-filter-year">${yearOpts}</select>
+        </div>
+        <div class="filter-group" style="margin-left:auto;align-self:flex-end;">
+          <button class="btn btn--secondary btn--sm" id="btn-export-plan"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+      </div>
+
+      <div class="finance-summary" style="margin-bottom:var(--space-4);">
+        <div class="stat-card stat-card--info">
+          <div class="stat-card__icon"><i data-lucide="target"></i></div>
+          <div class="stat-card__value">${formatCurrency(plan.total)}</div>
+          <div class="stat-card__label">Doanh thu kế hoạch ${year}</div>
+        </div>
+        <div class="stat-card stat-card--success">
+          <div class="stat-card__icon"><i data-lucide="circle-dollar-sign"></i></div>
+          <div class="stat-card__value">${formatCurrency(actual.total)}</div>
+          <div class="stat-card__label">Thực hiện (hóa đơn phát hành)</div>
+        </div>
+        <div class="stat-card ${pct >= 100 ? 'stat-card--success' : pct >= 70 ? 'stat-card--warning' : 'stat-card--danger'}">
+          <div class="stat-card__icon"><i data-lucide="percent"></i></div>
+          <div class="stat-card__value">${pct.toFixed(1)}%</div>
+          <div class="stat-card__label">Tỷ lệ hoàn thành kế hoạch</div>
+        </div>
+        <div class="stat-card ${actual.total - plan.total >= 0 ? 'stat-card--success' : 'stat-card--danger'}">
+          <div class="stat-card__icon"><i data-lucide="trending-up"></i></div>
+          <div class="stat-card__value">${formatCurrency(actual.total - plan.total)}</div>
+          <div class="stat-card__label">Chênh lệch TH - KH</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <h3 style="margin-bottom:var(--space-3);">Kế hoạch vs Thực hiện theo tháng</h3>
+        <div class="chart-container" style="height:300px;">
+          <canvas id="plan-combo-chart"></canvas>
+        </div>
+      </div>
+
+      ${plan.total === 0 ? `
+        <div class="card" style="margin-bottom:var(--space-4);">
+          <div class="empty-state" style="padding:var(--space-6);">
+            <div class="empty-state__icon"><i data-lucide="target"></i></div>
+            <div class="empty-state__title">Chưa có ngân sách doanh thu cho năm ${year}</div>
+            <div class="empty-state__text">Vào Khách hàng → chọn KH → tab "Ngân sách DT" để lập kế hoạch doanh thu theo dịch vụ.</div>
+          </div>
+        </div>` : ''}
+
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <h3 style="margin-bottom:var(--space-3);">Theo khách hàng</h3>
+        <table class="data-table" style="font-size:0.85rem;">
+          <thead><tr><th>Khách hàng</th><th style="text-align:right;">Kế hoạch</th><th style="text-align:right;">Thực hiện</th><th style="text-align:right;">Chênh lệch</th><th style="text-align:right;">% đạt</th></tr></thead>
+          <tbody>${custRows || `<tr><td colspan="5" style="text-align:center;padding:var(--space-4);color:var(--color-text-tertiary);">Chưa có dữ liệu</td></tr>`}</tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <h3 style="margin-bottom:var(--space-3);">Theo dịch vụ</h3>
+        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-bottom:8px;">
+          Thực hiện đối chiếu theo danh mục hóa đơn; danh mục không trùng tên dịch vụ kế hoạch được liệt kê riêng.
+        </p>
+        <table class="data-table" style="font-size:0.85rem;">
+          <thead><tr><th>Dịch vụ / Danh mục</th><th style="text-align:right;">Kế hoạch</th><th style="text-align:right;">Thực hiện</th><th style="text-align:right;">Chênh lệch</th><th style="text-align:right;">% đạt</th></tr></thead>
+          <tbody>${svcRows || `<tr><td colspan="5" style="text-align:center;padding:var(--space-4);color:var(--color-text-tertiary);">Chưa có dữ liệu</td></tr>`}</tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:var(--space-3);">Chi tiết theo tháng</h3>
+        <table class="data-table" style="font-size:0.85rem;">
+          <thead><tr><th>Tháng</th><th style="text-align:right;">Kế hoạch</th><th style="text-align:right;">Thực hiện</th><th style="text-align:right;">Chênh lệch</th><th style="text-align:right;">% đạt</th></tr></thead>
+          <tbody>${monthRows}</tbody>
+          <tfoot><tr style="font-weight:700;background:var(--color-bg-tertiary);">
+            <td>Cả năm</td>
+            <td style="text-align:right;">${formatCurrency(plan.total)}</td>
+            <td style="text-align:right;">${formatCurrency(actual.total)}</td>
+            <td style="text-align:right;">${varianceCell(actual.total, plan.total)}</td>
+            <td style="text-align:right;">${planPctCell(actual.total, plan.total)}</td>
+          </tr></tfoot>
+        </table>
+      </div>`;
+  }
+
+  function renderPlanChart() {
+    const canvas = document.getElementById('plan-combo-chart');
+    if (!canvas) return;
+    if (charts.planCombo) { charts.planCombo.destroy(); charts.planCombo = null; }
+
+    const year = planFilters.year;
+    const plan = getPlanData(year);
+    const actual = getActualData(year);
+    const labels = Array.from({ length: 12 }, (_, i) => getMonthLabel(i));
+    const style = getComputedStyle(document.documentElement);
+
+    charts.planCombo = new Chart(canvas, {
+      data: {
+        labels,
+        datasets: [
+          { type: 'bar', label: 'Kế hoạch', data: plan.months, backgroundColor: '#58a6ff99', borderColor: '#58a6ff', borderWidth: 1, borderRadius: 4, order: 2 },
+          { type: 'bar', label: 'Thực hiện', data: actual.months, backgroundColor: '#3fb95099', borderColor: '#3fb950', borderWidth: 1, borderRadius: 4, order: 2 },
+          { type: 'line', label: '% đạt', data: plan.months.map((p, i) => planPct(actual.months[i], p)), borderColor: '#d29922', backgroundColor: '#d2992222', fill: false, tension: 0.3, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, pointBackgroundColor: '#d29922', yAxisID: 'y1', order: 0 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { color: style.getPropertyValue('--color-text-secondary').trim() || '#8b949e', usePointStyle: true, padding: 16 } },
+          tooltip: { callbacks: { label: ctx => ctx.dataset.label === '% đạt' ? `% đạt: ${ctx.raw.toFixed(1)}%` : ctx.dataset.label + ': ' + formatCurrency(ctx.raw) } }
+        },
+        scales: {
+          y: { ticks: { callback: v => formatCurrency(v), color: style.getPropertyValue('--color-text-tertiary').trim() || '#6e7681' }, grid: { color: style.getPropertyValue('--color-border-light').trim() || '#21262d' } },
+          y1: { position: 'right', ticks: { callback: v => v + '%', color: style.getPropertyValue('--color-text-tertiary').trim() || '#6e7681' }, grid: { display: false }, min: 0 },
+          x: { ticks: { color: style.getPropertyValue('--color-text-tertiary').trim() || '#6e7681' }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  function bindPlanEvents() {
+    document.getElementById('plan-filter-year')?.addEventListener('change', e => {
+      planFilters.year = +e.target.value;
+      refreshCurrentTab();
+    });
+    document.getElementById('btn-export-plan')?.addEventListener('click', () => {
+      const year = planFilters.year;
+      const plan = getPlanData(year), actual = getActualData(year);
+      const rows = [];
+      const custIds = Array.from(new Set([...Object.keys(plan.byCustomer), ...Object.keys(actual.byCustomer)]));
+      custIds.forEach(id => rows.push({ nhom: 'Theo khách hàng', ten: getCustomerName(id), kh: plan.byCustomer[id] || 0, th: actual.byCustomer[id] || 0, pct: planPct(actual.byCustomer[id] || 0, plan.byCustomer[id] || 0).toFixed(1) + '%' }));
+      Array.from({ length: 12 }).forEach((_, i) => rows.push({ nhom: 'Theo tháng', ten: getMonthLabel(i), kh: plan.months[i], th: actual.months[i], pct: planPct(actual.months[i], plan.months[i]).toFixed(1) + '%' }));
+      exportToExcel(rows, [{ label: 'Nhóm', key: 'nhom' }, { label: 'Tên', key: 'ten' }, { label: 'Kế hoạch', key: 'kh' }, { label: 'Thực hiện', key: 'th' }, { label: '% đạt', key: 'pct' }], `DoanhThuKeHoach_${year}`);
+    });
+  }
+
   // ─── MODALS ──────────────────────────────────────────
   function showInvoiceModal(invoiceId) {
     const isEdit = !!invoiceId;
@@ -1245,6 +1488,10 @@ ASMS.Pages.Finance = (() => {
     } else if (currentTab === 'position') {
       document.getElementById('tab-position').innerHTML = renderPositionTab();
       bindPositionEvents();
+    } else if (currentTab === 'plan') {
+      document.getElementById('tab-plan').innerHTML = renderPlanTab();
+      bindPlanEvents();
+      renderPlanChart();
     }
     if (window.lucide) lucide.createIcons();
   }
@@ -1436,6 +1683,9 @@ ASMS.Pages.Finance = (() => {
           renderSummaryChart();
         } else if (tab === 'position') {
           bindPositionEvents();
+        } else if (tab === 'plan') {
+          bindPlanEvents();
+          renderPlanChart();
         }
 
         if (window.lucide) lucide.createIcons();
@@ -1454,6 +1704,7 @@ ASMS.Pages.Finance = (() => {
     invoiceFilters = { period: 'all', customer: '', category: '' };
     expenseFilters = { period: 'all', category: '' };
     summaryFilters = { customer: '' };
+    planFilters = { year: new Date().getFullYear() };
     invoiceSortCol = 'issueDate';
     invoiceSortDir = 'desc';
     expenseSortCol = 'date';

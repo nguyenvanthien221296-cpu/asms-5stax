@@ -88,7 +88,7 @@ ASMS.Router = (() => {
     };
     const headerTitle = document.getElementById('header-page-title');
     if (headerTitle) {
-      headerTitle.textContent = titles[path] || 'ASMS';
+      headerTitle.textContent = titles[path] || '5S Tax';
     }
   }
 

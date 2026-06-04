@@ -84,7 +84,8 @@ ASMS.Store = (() => {
     
     let id = item.id;
     if (!id) {
-      const prefix = collection === 'customers' ? 'KH' : collection.toUpperCase().slice(0, 3);
+      const prefixMap = { customers: 'KH', revenuePlans: 'RPL' };
+      const prefix = prefixMap[collection] || collection.toUpperCase().slice(0, 3);
       const existing = data[collection] || [];
       let maxNum = 0;
       existing.forEach(x => {
@@ -532,6 +533,39 @@ ASMS.Store = (() => {
       { id: 'SVC-003', name: 'BCTC', description: 'Lập báo cáo tài chính', color: '#a371f7' },
       { id: 'SVC-004', name: 'Tư vấn thuế', description: 'Tư vấn tối ưu thuế', color: '#d29922' },
       { id: 'SVC-005', name: 'Hoàn thuế GTGT', description: 'Lập hồ sơ hoàn thuế', color: '#f85149' },
+    ];
+
+    // Revenue Plans (Ngân sách doanh thu theo hợp đồng — kế hoạch năm theo KH & dịch vụ)
+    const evenMonths = (annual) => Array.from({ length: 12 }, () => Math.round(annual / 12));
+    data.revenuePlans = [
+      {
+        id: 'RPL-001', customerId: 'KH-001', year: 2026, note: 'Ngân sách theo hợp đồng dịch vụ trọn gói',
+        lines: [
+          { service: 'Kê khai thuế',     months: evenMonths(60000000) },
+          { service: 'Sổ sách kế toán',  months: evenMonths(24000000) },
+          { service: 'BCTC năm',         months: evenMonths(12000000) },
+        ],
+        createdAt: '2026-01-01T00:00:00', updatedAt: '2026-01-01T00:00:00'
+      },
+      {
+        id: 'RPL-002', customerId: 'KH-002', year: 2026, note: '',
+        lines: [
+          { service: 'Kê khai thuế',     months: evenMonths(72000000) },
+          { service: 'Sổ sách kế toán',  months: evenMonths(48000000) },
+          { service: 'Tư vấn thuế',      months: evenMonths(24000000) },
+        ],
+        createdAt: '2026-01-01T00:00:00', updatedAt: '2026-01-01T00:00:00'
+      },
+      {
+        id: 'RPL-003', customerId: 'KH-004', year: 2026, note: 'KH lớn, có hoàn thuế GTGT',
+        lines: [
+          { service: 'Kê khai thuế',     months: evenMonths(90000000) },
+          { service: 'Sổ sách kế toán',  months: evenMonths(60000000) },
+          { service: 'Tư vấn thuế',      months: evenMonths(30000000) },
+          { service: 'Hoàn thuế GTGT',   months: evenMonths(25000000) },
+        ],
+        createdAt: '2026-01-01T00:00:00', updatedAt: '2026-01-01T00:00:00'
+      },
     ];
 
     // ========================================

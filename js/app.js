@@ -94,7 +94,7 @@ ASMS.App = (() => {
       <div class="sidebar__brand">
         <div class="sidebar__logo"><i data-lucide="calculator"></i></div>
         <div class="sidebar__brand-text">
-          <span class="sidebar__brand-name">ASMS</span>
+          <span class="sidebar__brand-name">5S Tax</span>
           <span class="sidebar__brand-desc">Kế Toán Dịch Vụ</span>
         </div>
       </div>
@@ -193,7 +193,7 @@ ASMS.App = (() => {
         </div>
       </nav>
       <div class="sidebar__footer">
-        <div class="sidebar__version">ASMS v1.0 © 2026</div>
+        <div class="sidebar__version">5S Tax v1.0 © 2026</div>
       </div>
       <div id="sidebar-resizer" style="
         position: absolute; top: 0; right: 0; width: 5px; height: 100%;

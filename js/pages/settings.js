@@ -69,7 +69,7 @@ ASMS.Pages.Settings = {
                   <p class="settings-item__desc">Tên công ty hiển thị trên báo cáo</p>
                 </div>
                 <div class="settings-item__control">
-                  <input type="text" class="form-input" id="settings-company-name" value="${ASMS.Utils.escapeHtml(localStorage.getItem('asms_company_name') || 'Công ty Dịch vụ Kế toán ASMS')}" placeholder="Tên công ty">
+                  <input type="text" class="form-input" id="settings-company-name" value="${ASMS.Utils.escapeHtml(localStorage.getItem('asms_company_name') || 'Công ty Dịch vụ Kế toán 5S Tax')}" placeholder="Tên công ty">
                   <button class="btn btn--sm btn--primary" id="settings-save-company" style="margin-top:8px;">
                     <i data-lucide="save" style="width:14px;height:14px;"></i> Lưu
                   </button>
@@ -203,7 +203,7 @@ ASMS.Pages.Settings = {
                   <label class="settings-item__label">Phiên bản</label>
                 </div>
                 <div class="settings-item__control">
-                  <span style="color:var(--text-primary);font-weight:600;">ASMS v1.0.0</span>
+                  <span style="color:var(--text-primary);font-weight:600;">5S Tax v1.0.0</span>
                   <small style="color:var(--text-muted);display:block;">Build: 2026.05.31</small>
                 </div>
               </div>
@@ -359,7 +359,7 @@ ASMS.Pages.Settings = {
       };
 
       el.innerHTML = `
-        ${formatBytes(asmsSize)} <span style="color:var(--text-muted);font-weight:400;">(ASMS data)</span>
+        ${formatBytes(asmsSize)} <span style="color:var(--text-muted);font-weight:400;">(5S Tax data)</span>
         <br><small style="color:var(--text-muted);font-weight:400;">Tổng localStorage: ${formatBytes(totalSize)} / ~5 MB</small>
       `;
     } catch (e) {
@@ -449,7 +449,7 @@ ASMS.Pages.Settings = {
 
       // Basic validation: check if it looks like ASMS data
       if (typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('File không đúng định dạng ASMS');
+        throw new Error('File không đúng định dạng 5S Tax');
       }
 
       localStorage.setItem('asms_data', JSON.stringify(data));

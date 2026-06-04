@@ -9,18 +9,18 @@
    5. Điền vào CONFIG bên dưới rồi đặt configured: true
    ==========================================
    Mẫu Template kích hoạt (templateActivate):
-     Subject: [ASMS] Mã kích hoạt tài khoản của bạn
+     Subject: [5S Tax] Mã kích hoạt tài khoản của bạn
      Body:
        Xin chào {{to_name}},
-       Mã kích hoạt tài khoản ASMS của bạn là: {{otp_code}}
+       Mã kích hoạt tài khoản 5S Tax của bạn là: {{otp_code}}
        Mã có hiệu lực trong 30 phút.
        Nếu bạn không yêu cầu, hãy bỏ qua email này.
 
    Mẫu Template đặt lại mật khẩu (templateReset):
-     Subject: [ASMS] Đặt lại mật khẩu
+     Subject: [5S Tax] Đặt lại mật khẩu
      Body:
        Xin chào {{to_name}},
-       Mã đặt lại mật khẩu ASMS của bạn là: {{otp_code}}
+       Mã đặt lại mật khẩu 5S Tax của bạn là: {{otp_code}}
        Mã có hiệu lực trong 30 phút.
    ======================================== */
 window.ASMS = window.ASMS || {};
@@ -36,7 +36,7 @@ ASMS.Email = (() => {
     templateActivate: 'YOUR_ACTIVATE_TPL',    // Email Templates > template kích hoạt > Template ID
     templateReset:    'YOUR_RESET_TPL',       // Email Templates > template reset pwd > Template ID
     templateTask:     'YOUR_TASK_TPL',        // Email Templates > template thông báo công việc > Template ID
-    appName:          'ASMS',
+    appName:          '5S Tax',
     configured:       false                   // ← đổi thành true sau khi điền đủ các trường trên
   };
   // ═══════════════════════════════════════════════════════

@@ -55,11 +55,20 @@ ASMS.Pages.Customers = {
   destroy() {
     this._detailCustomerId = null;
     this._detailTab = 'info';
-    // Remove the global click listener to avoid stacking on re-navigation
+    // Remove the global listeners to avoid stacking on re-navigation
     if (this._clickHandler) {
       document.removeEventListener('click', this._clickHandler);
       this._clickHandler = null;
     }
+    if (this._inputHandler) {
+      document.removeEventListener('input', this._inputHandler);
+      this._inputHandler = null;
+    }
+    if (this._changeHandler) {
+      document.removeEventListener('change', this._changeHandler);
+      this._changeHandler = null;
+    }
+    this._budgetDraft = null;
   },
 
   // ─── Data Helpers ──────────────────────────────────────────────────────
@@ -134,7 +143,8 @@ ASMS.Pages.Customers = {
     const DEFAULT_HOURLY = 150000;
     return tasks.reduce((sum, t) => {
       const emp = employees.find(e => e.id === t.assigneeId);
-      const hourlyRate = emp && emp.salaryBase ? Math.round(emp.salaryBase / 160) : DEFAULT_HOURLY;
+      const base = emp ? (emp.salaryBase || emp.salary || 0) : 0;
+      const hourlyRate = base ? Math.round(base / 160) : DEFAULT_HOURLY;
       return sum + ((t.actualHours || 0) * hourlyRate);
     }, 0);
   },
@@ -279,6 +289,7 @@ ASMS.Pages.Customers = {
       { id: 'info',      label: 'Thông tin',      icon: 'info' },
       { id: 'contracts', label: 'Hợp đồng',       icon: 'file-signature' },
       { id: 'services',  label: 'Dịch vụ',        icon: 'briefcase' },
+      { id: 'budget',    label: 'Ngân sách DT',   icon: 'target' },
       { id: 'projects',  label: 'Dự án',          icon: 'folder-open' },
       { id: 'staff',     label: 'Nhân sự',        icon: 'users' },
       { id: 'costs',     label: 'Chi phí',        icon: 'receipt' },
@@ -533,6 +544,150 @@ ASMS.Pages.Customers = {
               </span>`).join('')}
           </div>
         </div>` : ''}`;
+  },
+
+  // ─── Tab: Ngân sách doanh thu (theo hợp đồng) ───────────────────────────
+
+  _getBudgetDraft(customer) {
+    const year = this._budgetYear || (new Date().getFullYear());
+    if (this._budgetDraft && this._budgetDraft.customerId === customer.id && this._budgetDraft.year === year) {
+      return this._budgetDraft;
+    }
+    const plan = ASMS.Store.query('revenuePlans', p => p.customerId === customer.id && p.year === year)[0];
+    const lines = [];
+    if (plan && Array.isArray(plan.lines)) {
+      plan.lines.forEach(l => {
+        const months = Array.from({ length: 12 }, (_, i) => Math.max(0, Math.round(+((l.months || [])[i]) || 0)));
+        lines.push({ service: l.service, months });
+      });
+    }
+    (customer.services || []).forEach(s => {
+      if (!lines.some(l => l.service === s)) lines.push({ service: s, months: Array(12).fill(0) });
+    });
+    this._budgetDraft = { customerId: customer.id, year, note: plan ? (plan.note || '') : '', lines };
+    return this._budgetDraft;
+  },
+
+  _renderTabBudget(customer) {
+    const year = this._budgetYear || (new Date().getFullYear());
+    const draft = this._getBudgetDraft(customer);
+    const categories = ASMS.Store.getAll('categories');
+    const used = draft.lines.map(l => l.service);
+    const available = categories.map(c => c.name).filter(n => !used.includes(n));
+
+    const monthTotals = Array(12).fill(0);
+    draft.lines.forEach(l => l.months.forEach((m, i) => monthTotals[i] += (+m || 0)));
+    const grand = monthTotals.reduce((s, m) => s + m, 0);
+
+    const yearOpts = [year - 1, year, year + 1].map(y =>
+      `<option value="${y}" ${y === year ? 'selected' : ''}>Năm ${y}</option>`).join('');
+    const monthHeads = Array.from({ length: 12 }, (_, i) => `<th style="text-align:right;min-width:84px;">T${i + 1}</th>`).join('');
+
+    const numInput = (cls, row, month, val) =>
+      `<input type="number" min="0" step="100000" class="form-input ${cls}" data-row="${row}"${month != null ? ` data-month="${month}"` : ''} value="${val || ''}" style="width:84px;text-align:right;padding:4px 6px;font-size:0.75rem;">`;
+
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div style="font-size:0.85rem;font-weight:600;color:var(--color-text-secondary);">
+            <i data-lucide="target" style="width:15px;height:15px;vertical-align:-2px;"></i> Ngân sách doanh thu theo hợp đồng
+          </div>
+          <select class="form-select" id="budget-year" style="width:auto;padding:4px 10px;font-size:0.8rem;">${yearOpts}</select>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${available.length ? `
+            <select class="form-select" id="budget-add-service-select" style="width:auto;padding:4px 10px;font-size:0.8rem;">
+              ${available.map(n => `<option value="${ASMS.Utils.escapeHtml(n)}">${ASMS.Utils.escapeHtml(n)}</option>`).join('')}
+            </select>
+            <button class="btn btn--secondary btn--sm" id="btn-budget-add-service"><i data-lucide="plus"></i> Thêm dịch vụ</button>` : ''}
+          <button class="btn btn--primary btn--sm" id="btn-budget-save" data-cust-id="${customer.id}"><i data-lucide="save"></i> Lưu ngân sách</button>
+        </div>
+      </div>
+
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:10px;">
+        Nhập <strong>Tổng năm</strong> cho mỗi dịch vụ để hệ thống tự chia đều 12 tháng, hoặc nhập trực tiếp từng tháng. Số liệu này được tổng hợp tại <strong>Tài chính → Doanh thu kế hoạch</strong>.
+      </p>
+
+      ${draft.lines.length === 0 ? `
+        <div class="empty-state">
+          <div class="empty-state__icon"><i data-lucide="target"></i></div>
+          <div class="empty-state__title">Chưa có dịch vụ trong ngân sách</div>
+          <div class="empty-state__text">Khách hàng chưa đăng ký dịch vụ nào. Dùng "Thêm dịch vụ" để bắt đầu lập ngân sách.</div>
+        </div>` : `
+        <div class="table-responsive" style="overflow-x:auto;">
+          <table class="data-table" style="font-size:0.78rem;min-width:1100px;">
+            <thead>
+              <tr>
+                <th style="min-width:150px;position:sticky;left:0;background:var(--color-bg-secondary);z-index:1;">Dịch vụ</th>
+                <th style="text-align:right;min-width:120px;">Tổng năm</th>
+                ${monthHeads}
+                <th style="width:40px;"></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${draft.lines.map((l, row) => `
+                <tr>
+                  <td style="font-weight:600;position:sticky;left:0;background:var(--color-bg-primary);">${ASMS.Utils.escapeHtml(l.service)}</td>
+                  <td style="text-align:right;">${numInput('budget-annual-input', row, null, l.months.reduce((s, m) => s + (+m || 0), 0))}</td>
+                  ${l.months.map((m, i) => `<td style="text-align:right;">${numInput('budget-month-input', row, i, m)}</td>`).join('')}
+                  <td style="text-align:center;">
+                    <button class="btn btn--sm btn--icon btn--danger btn-budget-del-row" data-row="${row}" title="Xóa dòng"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+            <tfoot>
+              <tr style="font-weight:700;background:var(--color-bg-tertiary);">
+                <td style="position:sticky;left:0;background:var(--color-bg-tertiary);">Tổng cộng</td>
+                <td style="text-align:right;color:var(--color-success);" id="budget-grand-total">${ASMS.Utils.formatCurrency(grand)}</td>
+                ${monthTotals.map((t, i) => `<td style="text-align:right;" class="budget-foot-month" data-month="${i}">${ASMS.Utils.formatNumber(t)}</td>`).join('')}
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>`}`;
+  },
+
+  _updateBudgetComputed() {
+    const draft = this._budgetDraft;
+    if (!draft) return;
+    const monthTotals = Array(12).fill(0);
+    draft.lines.forEach((l, row) => {
+      const rowSum = l.months.reduce((s, m) => s + (+m || 0), 0);
+      l.months.forEach((m, i) => monthTotals[i] += (+m || 0));
+      const annualInp = document.querySelector(`.budget-annual-input[data-row="${row}"]`);
+      if (annualInp && document.activeElement !== annualInp) annualInp.value = rowSum || '';
+    });
+    monthTotals.forEach((t, i) => {
+      const el = document.querySelector(`.budget-foot-month[data-month="${i}"]`);
+      if (el) el.textContent = ASMS.Utils.formatNumber(t);
+    });
+    const grand = monthTotals.reduce((s, m) => s + m, 0);
+    const ge = document.getElementById('budget-grand-total');
+    if (ge) ge.textContent = ASMS.Utils.formatCurrency(grand);
+  },
+
+  _refreshBudgetTab() {
+    const c = document.getElementById('tab-budget');
+    const cust = ASMS.Store.getById('customers', this._detailCustomerId);
+    if (!c || !cust) return;
+    c.innerHTML = this._renderTabBudget(cust);
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  },
+
+  _saveBudget(custId) {
+    const draft = this._budgetDraft;
+    if (!draft) return;
+    const lines = draft.lines
+      .filter(l => l.service)
+      .map(l => ({ service: l.service, months: l.months.map(n => Math.max(0, Math.round(+n || 0))) }));
+    const existing = ASMS.Store.query('revenuePlans', p => p.customerId === custId && p.year === draft.year)[0];
+    const payload = { customerId: custId, year: draft.year, note: draft.note || '', lines };
+    if (existing) ASMS.Store.update('revenuePlans', existing.id, payload);
+    else ASMS.Store.add('revenuePlans', payload);
+    this._budgetDraft = null;
+    ASMS.Utils.showNotification('Đã lưu ngân sách doanh thu năm ' + draft.year, 'success');
+    if (ASMS.ActivityLog) ASMS.ActivityLog.log('Cập nhật ngân sách DT', 'finance', `Cập nhật ngân sách doanh thu năm ${draft.year} cho KH ${custId}`, custId, 'customer');
+    this._refreshBudgetTab();
   },
 
   // ─── Tab: Dự án ─────────────────────────────────────────────────────────
@@ -891,6 +1046,28 @@ ASMS.Pages.Customers = {
       const delCtBtn = e.target.closest('.btn-delete-contract');
       if (delCtBtn) { this._deleteContract(delCtBtn.dataset.custId, delCtBtn.dataset.contractId); return; }
 
+      // Budget (Ngân sách DT) actions
+      const addSvcBtn = e.target.closest('#btn-budget-add-service');
+      if (addSvcBtn) {
+        const sel = document.getElementById('budget-add-service-select');
+        const svc = sel && sel.value;
+        if (svc && this._budgetDraft && !this._budgetDraft.lines.some(l => l.service === svc)) {
+          this._budgetDraft.lines.push({ service: svc, months: Array(12).fill(0) });
+          this._refreshBudgetTab();
+        }
+        return;
+      }
+
+      const delRowBtn = e.target.closest('.btn-budget-del-row');
+      if (delRowBtn) {
+        const row = +delRowBtn.dataset.row;
+        if (this._budgetDraft) { this._budgetDraft.lines.splice(row, 1); this._refreshBudgetTab(); }
+        return;
+      }
+
+      const saveBudgetBtn = e.target.closest('#btn-budget-save');
+      if (saveBudgetBtn) { this._saveBudget(saveBudgetBtn.dataset.custId); return; }
+
       // Sort columns (list view)
       const sortTh = e.target.closest('.sortable');
       if (sortTh && sortTh.closest('#customers-table-container')) {
@@ -914,6 +1091,45 @@ ASMS.Pages.Customers = {
     };
 
     document.addEventListener('click', this._clickHandler);
+
+    // Budget inputs (month / annual) — live recompute without re-render to keep focus
+    if (this._inputHandler) document.removeEventListener('input', this._inputHandler);
+    this._inputHandler = (e) => {
+      const monthInp = e.target.closest('.budget-month-input');
+      if (monthInp && this._budgetDraft) {
+        const row = +monthInp.dataset.row, month = +monthInp.dataset.month;
+        if (this._budgetDraft.lines[row]) {
+          this._budgetDraft.lines[row].months[month] = Math.max(0, Math.round(+monthInp.value || 0));
+          this._updateBudgetComputed();
+        }
+        return;
+      }
+      const annualInp = e.target.closest('.budget-annual-input');
+      if (annualInp && this._budgetDraft) {
+        const row = +annualInp.dataset.row;
+        if (this._budgetDraft.lines[row]) {
+          const annual = Math.max(0, Math.round(+annualInp.value || 0));
+          const per = Math.floor(annual / 12);
+          const months = Array(12).fill(per);
+          months[0] += annual - per * 12; // dồn phần dư vào tháng 1 để tổng khớp
+          this._budgetDraft.lines[row].months = months;
+          document.querySelectorAll(`.budget-month-input[data-row="${row}"]`).forEach(inp => {
+            inp.value = (months[+inp.dataset.month] || '') || '';
+          });
+          this._updateBudgetComputed();
+        }
+        return;
+      }
+    };
+    document.addEventListener('input', this._inputHandler);
+
+    // Budget year selector
+    if (this._changeHandler) document.removeEventListener('change', this._changeHandler);
+    this._changeHandler = (e) => {
+      const yearSel = e.target.closest('#budget-year');
+      if (yearSel) { this._budgetYear = +yearSel.value; this._budgetDraft = null; this._refreshBudgetTab(); }
+    };
+    document.addEventListener('change', this._changeHandler);
   },
 
   _bindTabs() {
