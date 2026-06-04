@@ -49,7 +49,7 @@ ASMS.Pages.SalaryConfig = {
         <td><span style="padding:2px 8px;border-radius:4px;font-size:0.75rem;${comp.type === 'allowance' ? 'background:#e8f5e9;color:#2e7d32;' : comp.type === 'overtime' ? 'background:#fff3e0;color:#e65100;' : comp.type === 'bonus' ? 'background:#e3f2fd;color:#1565c0;' : comp.type === 'deduction' ? 'background:#fce4ec;color:#c2185b;' : 'background:#fff9c4;color:#f57f17;'}">${comp.type}</span></td>
         <td>${ASMS.Utils.formatCurrency(comp.defaultValue)}</td>
         <td style="font-size:0.8rem;color:var(--text-secondary);">${comp.applicableTo?.join(', ') || 'all'}</td>
-        <td>
+        <td style="text-align:right;white-space:nowrap;">
           <button class="btn btn--sm btn--secondary comp-edit-btn" data-id="${comp.id}">Sửa</button>
           <button class="btn btn--sm btn--danger comp-delete-btn" data-id="${comp.id}">Xóa</button>
         </td>
@@ -161,5 +161,7 @@ ASMS.Pages.SalaryConfig = {
         this._renderComponentsTable();
       }
     });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
   }
 };

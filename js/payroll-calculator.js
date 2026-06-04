@@ -9,6 +9,47 @@ ASMS.PayrollCalculator = (() => {
   const TAX_THRESHOLD = 11000000; // Ngưỡng tính thuế
   const TAX_RATE = 0.05; // 5%
   const SOCIAL_INSURANCE_RATE = 0.105; // 10.5% BHXH
+  const OT_RATE = 1.5; // Hệ số lương tăng ca (OT)
+  const DEFAULT_STANDARD_DAYS = 26; // Ngày công chuẩn mặc định / tháng
+
+  function tsId(employeeId, month, year) {
+    return `TS-${year}-${String(month).padStart(2, '0')}-${employeeId}`;
+  }
+
+  /**
+   * Lấy bảng công của 1 nhân viên trong tháng (hoặc null nếu chưa nhập).
+   */
+  function getTimesheet(employeeId, month, year) {
+    return ASMS.Store.getById('timesheets', tsId(employeeId, month, year));
+  }
+
+  /**
+   * Lấy ngày công chuẩn của tháng — đọc từ bản ghi bảng công bất kỳ, mặc định 26.
+   */
+  function getStandardDays(month, year) {
+    const any = ASMS.Store.query('timesheets', t => t.month === month && t.year === year)[0];
+    return (any && any.standardDays) || DEFAULT_STANDARD_DAYS;
+  }
+
+  /**
+   * Lưu/cập nhật bảng công 1 nhân viên trong tháng.
+   */
+  function saveTimesheet(employeeId, month, year, data) {
+    const id = tsId(employeeId, month, year);
+    const record = {
+      id, employeeId, month, year,
+      standardDays:    data.standardDays    ?? DEFAULT_STANDARD_DAYS,
+      actualDays:      data.actualDays      ?? (data.standardDays ?? DEFAULT_STANDARD_DAYS),
+      otHours:         data.otHours         || 0,
+      unpaidLeaveDays: data.unpaidLeaveDays || 0,
+      adjustment:      data.adjustment      || 0,
+      note:            data.note            || ''
+    };
+    const existing = ASMS.Store.getById('timesheets', id);
+    return existing
+      ? ASMS.Store.update('timesheets', id, record)
+      : ASMS.Store.add('timesheets', record);
+  }
 
   /**
    * Calculate payroll for a single employee for a given month/year
@@ -52,17 +93,36 @@ ASMS.PayrollCalculator = (() => {
       });
     }
 
-    const grossSalary = baseSalary + totalAllowances;
+    // --- Bảng công (timesheet): chia lương theo ngày công thực tế ---
+    const timesheet = getTimesheet(employeeId, month, year);
+    const standardDays    = (timesheet && timesheet.standardDays) || getStandardDays(month, year);
+    // Mặc định khi chưa có bảng công: trả nguyên tháng (đủ ngày công chuẩn)
+    const actualDays      = timesheet ? (timesheet.actualDays ?? standardDays) : standardDays;
+    const otHours         = timesheet ? (timesheet.otHours || 0) : 0;
+    const unpaidLeaveDays = timesheet ? (timesheet.unpaidLeaveDays || 0) : 0;
+    const adjustment      = timesheet ? (timesheet.adjustment || 0) : 0;
 
-    // Calculate BHXH (10.5%)
-    const socialInsurance = baseSalary * SOCIAL_INSURANCE_RATE;
+    const workRatio = standardDays > 0 ? actualDays / standardDays : 0;
 
-    // Calculate Income Tax (5% trên lương > 11M)
-    const taxableIncome = baseSalary + totalAllowances - socialInsurance;
-    const incomeTax = Math.max(0, (taxableIncome - TAX_THRESHOLD) * TAX_RATE);
+    // Lương cơ bản & phụ cấp chia theo ngày công
+    const proratedBase       = Math.round(baseSalary * workRatio);
+    const proratedAllowances = Math.round(totalAllowances * workRatio);
 
-    // Net salary
-    const netSalary = grossSalary - socialInsurance - incomeTax - totalDeductions + bonusOrPenalty;
+    // Lương tăng ca: đơn giá giờ = lương cơ bản / ngày công chuẩn / 8 giờ × hệ số OT
+    const hourlyRate = standardDays > 0 ? baseSalary / standardDays / 8 : 0;
+    const otPay = Math.round(hourlyRate * otHours * OT_RATE);
+
+    const grossSalary = proratedBase + proratedAllowances + otPay;
+
+    // Calculate BHXH (10.5%) — tính trên lương cơ bản đăng ký
+    const socialInsurance = Math.round(baseSalary * SOCIAL_INSURANCE_RATE);
+
+    // Calculate Income Tax (5% trên thu nhập chịu thuế > 11M)
+    const taxableIncome = grossSalary - socialInsurance;
+    const incomeTax = Math.max(0, Math.round((taxableIncome - TAX_THRESHOLD) * TAX_RATE));
+
+    // Net salary (cộng/trừ thưởng-phạt phát sinh từ bảng công)
+    const netSalary = grossSalary - socialInsurance - incomeTax - totalDeductions + bonusOrPenalty + adjustment;
 
     // Calculate benefits cost
     const employeeBenefits = ASMS.Store.query('employeeBenefits',
@@ -94,6 +154,17 @@ ASMS.PayrollCalculator = (() => {
       totalAllowances,
       totalDeductions,
       bonusOrPenalty,
+      // Bảng công
+      standardDays,
+      actualDays,
+      otHours,
+      unpaidLeaveDays,
+      adjustment,
+      workRatio,
+      proratedBase,
+      proratedAllowances,
+      otPay,
+      hasTimesheet: !!timesheet,
       grossSalary,
       socialInsurance,
       incomeTax,
@@ -126,7 +197,11 @@ ASMS.PayrollCalculator = (() => {
         totalSocialInsurance: 0,
         totalIncomeTax: 0,
         totalNetSalary: 0,
-        totalBenefitCost: 0
+        totalBenefitCost: 0,
+        totalProratedBase: 0,
+        totalProratedAllowances: 0,
+        totalOtPay: 0,
+        totalAdjustment: 0
       };
     }
 
@@ -142,6 +217,10 @@ ASMS.PayrollCalculator = (() => {
       totalIncomeTax: 0,
       totalNetSalary: 0,
       totalBenefitCost: 0,
+      totalProratedBase: 0,
+      totalProratedAllowances: 0,
+      totalOtPay: 0,
+      totalAdjustment: 0,
       payrolls: payrolls
     };
 
@@ -154,6 +233,10 @@ ASMS.PayrollCalculator = (() => {
       summary.totalIncomeTax += p.incomeTax;
       summary.totalNetSalary += p.netSalary;
       summary.totalBenefitCost += p.totalBenefitCost;
+      summary.totalProratedBase += p.proratedBase;
+      summary.totalProratedAllowances += p.proratedAllowances;
+      summary.totalOtPay += p.otPay;
+      summary.totalAdjustment += p.adjustment;
     });
 
     // Calculate averages
@@ -379,6 +462,14 @@ ASMS.PayrollCalculator = (() => {
       allowances: payroll.componentBreakdown,
       deductions: {},
       bonusOrPenalty: payroll.bonusOrPenalty,
+      standardDays: payroll.standardDays,
+      actualDays: payroll.actualDays,
+      otHours: payroll.otHours,
+      otPay: payroll.otPay,
+      unpaidLeaveDays: payroll.unpaidLeaveDays,
+      adjustment: payroll.adjustment,
+      proratedBase: payroll.proratedBase,
+      proratedAllowances: payroll.proratedAllowances,
       taxes: payroll.incomeTax,
       socialInsurance: payroll.socialInsurance,
       netSalary: payroll.netSalary,
@@ -410,11 +501,127 @@ ASMS.PayrollCalculator = (() => {
     });
   }
 
+  /**
+   * Allocate total labor cost across projects based on task hours in the month.
+   * type = 'estimated' uses estimatedHours; type = 'final' uses actualHours.
+   * Result is saved to projectCostAllocations store and returned.
+   */
+  function allocatePayrollToProjects(month, year, type = 'estimated') {
+    const summary = calculatePayrollSummary(month, year);
+    if (!summary.payrolls || summary.payrolls.length === 0) return null;
+
+    const monthStart = new Date(year, month - 1, 1);
+    const monthEnd   = new Date(year, month, 0);
+
+    function isInMonth(dateStr) {
+      if (!dateStr) return false;
+      const d = new Date(dateStr);
+      return d >= monthStart && d <= monthEnd;
+    }
+
+    // Build { employeeId -> { projectId -> hours } } from top-level tasks
+    const empProjectHours = {};
+    summary.payrolls.forEach(p => { empProjectHours[p.employeeId] = {}; });
+
+    ASMS.Store.getAll('tasks')
+      .filter(t => !t.parentId && t.assigneeId && t.projectId && empProjectHours[t.assigneeId])
+      .forEach(task => {
+        const active = isInMonth(task.startDate) || isInMonth(task.dueDate) || isInMonth(task.completedDate);
+        if (!active) return;
+        const hours = type === 'final'
+          ? (task.actualHours || task.estimatedHours || 0)
+          : (task.estimatedHours || 0);
+        if (hours <= 0) return;
+        empProjectHours[task.assigneeId][task.projectId] =
+          (empProjectHours[task.assigneeId][task.projectId] || 0) + hours;
+      });
+
+    // Allocate each employee's cost proportionally across their projects
+    const projectMap = {};
+    let totalUnallocated = 0;
+    const employeeSummary = [];
+
+    summary.payrolls.forEach(p => {
+      const empCost   = p.grossSalary + p.totalBenefitCost;
+      const projHours = empProjectHours[p.employeeId] || {};
+      const totalHrs  = Object.values(projHours).reduce((s, h) => s + h, 0);
+      let allocated   = 0;
+
+      if (totalHrs > 0) {
+        Object.entries(projHours).forEach(([projectId, hours]) => {
+          const cost = Math.round(empCost * (hours / totalHrs));
+          if (!projectMap[projectId]) {
+            const proj = ASMS.Store.getById('projects', projectId);
+            projectMap[projectId] = {
+              projectId,
+              projectName:  proj?.name || projectId,
+              customerId:   proj?.customerId || null,
+              amount: 0,
+              employeeBreakdown: []
+            };
+          }
+          projectMap[projectId].amount += cost;
+          projectMap[projectId].employeeBreakdown.push({
+            employeeId: p.employeeId, employeeName: p.employeeName, hours, cost
+          });
+          allocated += cost;
+        });
+      }
+
+      totalUnallocated += empCost - allocated;
+      employeeSummary.push({
+        employeeId: p.employeeId, employeeName: p.employeeName,
+        totalCost: empCost, allocatedCost: allocated, unallocatedCost: empCost - allocated
+      });
+    });
+
+    const totalLaborCost = summary.totalGrossSalary + summary.totalBenefitCost;
+    const allocations = Object.values(projectMap).map(a => ({
+      ...a,
+      percentage: totalLaborCost > 0 ? Math.round((a.amount / totalLaborCost) * 1000) / 10 : 0
+    }));
+
+    const recordId = `PCA-${year}-${String(month).padStart(2, '0')}`;
+    const record = {
+      id: recordId, month, year, type,
+      totalLaborCost,
+      totalAllocated: totalLaborCost - totalUnallocated,
+      totalUnallocated,
+      allocations,
+      employeeSummary,
+      calculatedAt: new Date().toISOString()
+    };
+
+    const existing = ASMS.Store.getById('projectCostAllocations', recordId);
+    if (existing) {
+      ASMS.Store.update('projectCostAllocations', recordId, record);
+    } else {
+      ASMS.Store.add('projectCostAllocations', record);
+    }
+
+    return record;
+  }
+
+  /**
+   * Get saved cost allocation for a month/year (or null if not yet calculated).
+   */
+  function getCostAllocation(month, year) {
+    const recordId = `PCA-${year}-${String(month).padStart(2, '0')}`;
+    return ASMS.Store.getById('projectCostAllocations', recordId);
+  }
+
   return {
     calculatePayroll,
     calculatePayrollSummary,
     generatePayrollReport,
     savePayrollRecord,
-    getPayrollHistory
+    getPayrollHistory,
+    allocatePayrollToProjects,
+    getCostAllocation,
+    getTimesheet,
+    getStandardDays,
+    saveTimesheet,
+    OT_RATE,
+    DEFAULT_STANDARD_DAYS
   };
 })();

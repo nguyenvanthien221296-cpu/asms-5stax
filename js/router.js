@@ -71,6 +71,8 @@ ASMS.Router = (() => {
     const titles = {
       '/dashboard': 'Tổng quan',
       '/tasks': 'Quản lý Công việc',
+      '/project-templates': 'Thư viện Dự án mẫu',
+      '/tax-calendar': 'Lịch & Nghĩa vụ thuế',
       '/customers': 'Quản lý Khách hàng',
       '/finance': 'Quản lý Tài chính',
       '/debt': 'Quản lý Công nợ',

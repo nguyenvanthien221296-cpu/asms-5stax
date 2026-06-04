@@ -206,8 +206,11 @@ ASMS.Pages.Tasks = {
           transition: border-color 0.18s, background 0.18s, transform 0.15s;
           padding: 0; line-height: 1; vertical-align: middle;
         }
-        .task-complete-btn:hover { border-color: #22c55e; background: rgba(34,197,94,0.12); transform: scale(1.12); }
+        .task-complete-btn:hover { border-color: var(--color-accent); background: rgba(99,102,241,0.12); transform: scale(1.12); }
         .task-complete-btn.is-done { border-color: #22c55e; background: #22c55e; }
+        .task-complete-btn.is-done:hover { border-color: #22c55e; background: #22c55e; }
+        .task-complete-btn.is-review { border-color: #f59e0b; background: #f59e0b; }
+        .task-complete-btn.is-review:hover { border-color: #f59e0b; background: #f59e0b; }
         .task-complete-btn.completing { animation: completeCircle 0.25s ease; }
         @keyframes completeCircle {
           0% { transform: scale(1); }
@@ -1433,9 +1436,7 @@ ASMS.Pages.Tasks = {
               return `
                 <tr class="${isOverdue ? 'row--overdue' : ''}" style="border-bottom:1px solid var(--color-border-light);transition:background 0.15s;" onmouseenter="this.querySelector('.task-row-actions').style.opacity='1'" onmouseleave="this.querySelector('.task-row-actions').style.opacity='0'">
                   <td style="padding:10px 12px;text-align:center;overflow:visible;">
-                    <button class="task-complete-btn${t.status==='completed'?' is-done':''}" data-task-id="${t.id}" title="${t.status==='completed'?'Bỏ hoàn thành':'Đánh dấu hoàn thành'}">
-                      ${t.status==='completed'?'<svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5L8.5 2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}
-                    </button>
+                    ${ASMS.Pages.Tasks._completeBtnHtml(t)}
                   </td>
                   <td style="padding:10px 12px;">
                     <div style="display:flex;align-items:center;gap:5px;overflow:hidden;">
@@ -1700,11 +1701,7 @@ ASMS.Pages.Tasks = {
             style="border-bottom:1px solid var(--color-border-light);cursor:pointer;transition:background 0.1s;">
           <td style="padding:8px 12px;padding-left:20px;">
             <div style="display:flex;align-items:center;gap:8px;">
-              <button class="task-complete-btn${task.status==='completed'?' is-done':''}" data-task-id="${task.id}"
-                  title="${task.status==='completed'?'Bỏ hoàn thành':'Đánh dấu hoàn thành'}"
-                  style="flex-shrink:0;">
-                ${task.status==='completed'?'<svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5L8.5 2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}
-              </button>
+              ${ASMS.Pages.Tasks._completeBtnHtml(task, 'flex-shrink:0;')}
               <span class="task-link-view" data-id="${task.id}" style="font-size:0.82rem;font-weight:600;color:${task.status==='completed'?'var(--color-text-tertiary)':'var(--color-text)'};text-decoration:${task.status==='completed'?'line-through':'none'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ASMS.Utils.escapeHtml(task.title)}</span>
               ${task.recurring && task.recurring !== 'none' ? `<span title="Lặp lại định kỳ" style="font-size:0.68rem;color:var(--color-accent);flex-shrink:0;">🔁</span>` : ''}
             </div>
@@ -3323,48 +3320,12 @@ ASMS.Pages.Tasks = {
         const task   = ASMS.Store.getById('tasks', taskId);
         if (!task) return;
 
-        const willDone = task.status !== 'completed';
-        const updates  = willDone
-          ? { status: 'completed', progress: 100, completedDate: new Date().toISOString().split('T')[0] }
-          : { status: 'pending',   progress: 0,   completedDate: null };
-        ASMS.Store.update('tasks', taskId, updates);
-
-        // Optimistic UI — animate button immediately
-        completeBtn.classList.add('completing');
-        completeBtn.classList.toggle('is-done', willDone);
-        completeBtn.innerHTML = willDone
-          ? '<svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5L8.5 2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-          : '';
-        completeBtn.title = willDone ? 'Bỏ hoàn thành' : 'Đánh dấu hoàn thành';
-        setTimeout(() => completeBtn.classList.remove('completing'), 280);
-
-        // Update task title style inline
-        const row   = completeBtn.closest('tr');
-        const title = row?.querySelector('.task-link-view');
-        if (title) {
-          title.style.textDecoration = willDone ? 'line-through' : 'none';
-          title.style.color = willDone ? 'var(--color-text-tertiary)' : 'var(--color-text)';
-        }
-
-        // Update status badge inline (if visible)
-        const statusBadge = row?.querySelector('.badge');
-        if (statusBadge && !statusBadge.classList.contains('badge--info')) {
-          statusBadge.className = `badge ${willDone ? 'badge--success' : 'badge--secondary'}`;
-          statusBadge.textContent = willDone ? 'Hoàn thành' : 'Chờ làm';
-        }
-
-        ASMS.ActivityLog.log(
-          willDone ? 'Hoàn thành công việc' : 'Bỏ hoàn thành công việc',
-          'task', task.title, taskId
-        );
-        ASMS.Utils.showNotification(
-          willDone ? `"${task.title.slice(0,30)}" đã hoàn thành!` : `Đã đặt lại về chờ làm`,
-          willDone ? 'success' : 'info'
-        );
-
-        // Auto-create next recurrence
-        if (willDone && task.recurring && task.recurring !== 'none') {
-          this._createNextRecurrence({ ...task, ...updates });
+        if (task.status === 'completed') {
+          // Đang hoàn thành → bấm để mở lại (về chờ xử lý)
+          this._changeTaskStatus(taskId, 'pending');
+        } else {
+          // Chưa xong → mở menu chọn: Đẩy duyệt / Hoàn thành (hoặc Duyệt / Trả lại nếu đang chờ duyệt)
+          this._showCompletionMenu(taskId, completeBtn);
         }
         return;
       }
@@ -3569,11 +3530,7 @@ ASMS.Pages.Tasks = {
           style="border-bottom:1px solid var(--color-border-light);cursor:pointer;transition:background 0.1s;">
         <td style="padding:8px 12px;padding-left:20px;">
           <div style="display:flex;align-items:center;gap:8px;">
-            <button class="task-complete-btn${task.status==='completed'?' is-done':''}" data-task-id="${task.id}"
-                title="${task.status==='completed'?'Bỏ hoàn thành':'Đánh dấu hoàn thành'}"
-                style="flex-shrink:0;">
-              ${task.status==='completed'?'<svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5L8.5 2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}
-            </button>
+            ${ASMS.Pages.Tasks._completeBtnHtml(task, 'flex-shrink:0;')}
             <span class="task-link-view" data-id="${task.id}" style="font-size:0.82rem;font-weight:600;color:${task.status==='completed'?'var(--color-text-tertiary)':'var(--color-text)'};text-decoration:${task.status==='completed'?'line-through':'none'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ASMS.Utils.escapeHtml(task.title)}</span>
           </div>
         </td>
@@ -3682,23 +3639,9 @@ ASMS.Pages.Tasks = {
 
         if (task.status === nextStatus) return;
 
-        const updates = { status: nextStatus };
-        if (nextStatus === 'completed') {
-          updates.progress = 100;
-          updates.completedDate = new Date().toISOString().split('T')[0];
-        }
-
-        ASMS.Store.update('tasks', id, updates);
-        
-        ASMS.ActivityLog.log(
-          'Cập nhật trạng thái công việc', 
-          'task', 
-          `Kéo thả task "${task.title}" sang trạng thái: ${nextStatus === 'completed' ? 'Hoàn thành' : nextStatus === 'review' ? 'Chờ duyệt' : nextStatus === 'in_progress' ? 'Đang làm' : 'Chờ làm'}`, 
-          id
-        );
-
-        ASMS.Utils.showNotification(`Đã chuyển "${task.title.slice(0, 20)}..." sang cột mới`, 'success');
-        this._reRenderPage();
+        // Dùng chung logic với vòng tròn trạng thái: kéo sang "Chờ duyệt"/"Hoàn thành"
+        // sẽ bắt nhập giờ thực tế trước (nếu chưa có).
+        this._changeTaskStatus(id, nextStatus);
       });
     });
   },
@@ -3802,6 +3745,8 @@ ASMS.Pages.Tasks = {
           ${this._spEditField('Ưu tiên','flag',`<select id="sp-edit-priority" class="sp-field-input"><option value="low"${task.priority==='low'?' selected':''}>Thấp</option><option value="medium"${task.priority==='medium'?' selected':''}>Trung bình</option><option value="high"${task.priority==='high'?' selected':''}>Cao</option></select>`)}
           ${this._spEditField('Ngày bắt đầu','calendar',`<input type="date" id="sp-edit-startdate" class="sp-field-input" value="${task.startDate||''}">`)}
           ${this._spEditField('Hạn chót','clock',`<input type="date" id="sp-edit-duedate" class="sp-field-input" value="${task.dueDate||''}" style="${isOverdue?'color:#ef4444;':''}">`)}
+          ${this._spEditField('Giờ hạn','clock-3',`<input type="time" id="sp-edit-duetime" class="sp-field-input" value="${task.dueTime||''}" title="Để trống = 17:00">`)}
+          ${this._spEditField('Nhắc trước hạn','bell',`<select id="sp-edit-reminder" class="sp-field-input">${[[15,'15 phút'],[30,'30 phút'],[60,'1 giờ'],[120,'2 giờ'],[240,'4 giờ'],[480,'8 giờ'],[1440,'1 ngày']].map(([v,l])=>`<option value="${v}"${(task.reminderOffset!=null?task.reminderOffset:30)===v?' selected':''}>${l}</option>`).join('')}</select>`)}
           ${this._spEditField('Dự kiến (h)','timer',`<input type="number" id="sp-edit-estimated" class="sp-field-input" value="${task.estimatedHours||0}" min="0" step="0.5">`)}
           ${this._spEditField('Thực tế (h)','activity',`<input type="number" id="sp-edit-actual" class="sp-field-input" value="${task.actualHours||0}" min="0" step="0.5">`)}
           ${this._spEditField('Khách hàng','building-2',`<select id="sp-edit-customer" class="sp-field-input"><option value="">—</option>${customers.map(c=>`<option value="${c.id}"${task.customerId===c.id?' selected':''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}</select>`)}
@@ -4200,6 +4145,7 @@ ASMS.Pages.Tasks = {
       comments.push({ id: ASMS.Utils.generateId('COM'), userId: user?.id, userName: user?.fullName||'?', content, attachments: [..._spPendingAtts], createdAt: new Date().toISOString() });
       ASMS.Store.update('tasks', taskId, { comments });
       this._addTaskHistory(taskId, 'Đã bình luận', content.length>60?content.substring(0,60)+'…':content, 'comment');
+      ASMS.Notify?.notifyComment(t, user?.employeeId, content.length > 80 ? content.slice(0, 80) + '…' : (content || '[Tệp đính kèm]'));
       if (input) input.value = '';
       _spPendingAtts = [];
       this._openSlidePanel(taskId); // refresh
@@ -4232,6 +4178,8 @@ ASMS.Pages.Tasks = {
         priority:               g('#sp-edit-priority'),
         startDate:              g('#sp-edit-startdate') || null,
         dueDate:                g('#sp-edit-duedate') || null,
+        dueTime:                g('#sp-edit-duetime') || null,
+        reminderOffset:         parseInt(g('#sp-edit-reminder')) || 30,
         estimatedHours:         parseFloat(g('#sp-edit-estimated')) || 0,
         actualHours:            parseFloat(g('#sp-edit-actual')) || 0,
         customerId:             g('#sp-edit-customer') || null,
@@ -4262,7 +4210,19 @@ ASMS.Pages.Tasks = {
       if ((old.progress||0) !== updates.progress) changes.push(`Tiến độ: ${old.progress||0}% → ${updates.progress}%`);
       if ((old.recurring||'none') !== updates.recurring) changes.push(`Lặp lại: ${recurLabel[old.recurring||'none']} → ${recurLabel[updates.recurring]}`);
 
+      // Đặt lại cờ nhắc hạn nếu hạn/giờ/độ trễ nhắc thay đổi → cho phép nhắc lại theo mốc mới
+      if ((old.dueDate||'') !== (updates.dueDate||'') ||
+          (old.dueTime||'') !== (updates.dueTime||'') ||
+          (old.reminderOffset ?? 30) !== updates.reminderOffset) {
+        updates.reminderSent = false;
+      }
+
       ASMS.Store.update('tasks', taskId, updates);
+
+      // Thông báo khi đổi người phụ trách (giao việc)
+      if ((old.assigneeId||'') !== (updates.assigneeId||'') && updates.assigneeId) {
+        ASMS.Notify?.notifyAssignment({ ...old, ...updates, id: taskId }, ASMS.Auth.getCurrentUser()?.employeeId);
+      }
 
       // Auto-create next recurrence if task was just completed
       if (updates.status === 'completed' && old.status !== 'completed' && updates.recurring && updates.recurring !== 'none') {
@@ -5122,6 +5082,173 @@ ASMS.Pages.Tasks = {
 
   // ─── ADD PROJECT MODAL ──────────────────────────────────────────
 
+  // HTML nút vòng tròn trạng thái — đổi màu/icon theo trạng thái (khớp Kanban)
+  _completeBtnHtml(task, extraStyle = '') {
+    const check = '<svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5L8.5 2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const clock = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8.5V12l2.5 1.5"/></svg>';
+    let cls = 'task-complete-btn', inner = '', title = 'Đẩy duyệt hoặc Hoàn thành';
+    if (task.status === 'completed') { cls += ' is-done'; inner = check; title = 'Đã hoàn thành — bấm để mở lại'; }
+    else if (task.status === 'review') { cls += ' is-review'; inner = clock; title = 'Chờ duyệt — bấm để duyệt / trả lại'; }
+    const style = extraStyle ? ` style="${extraStyle}"` : '';
+    return `<button class="${cls}" data-task-id="${task.id}" title="${title}"${style}>${inner}</button>`;
+  },
+
+  // Menu chọn hành động khi bấm vòng tròn (Đẩy duyệt / Hoàn thành ...)
+  _showCompletionMenu(taskId, anchorBtn) {
+    document.getElementById('task-completion-menu')?.remove();
+    const task = ASMS.Store.getById('tasks', taskId);
+    if (!task) return;
+
+    const opts = task.status === 'review'
+      ? [
+          { status: 'completed',   label: 'Duyệt & Hoàn thành', icon: 'check-circle', color: '#22c55e', desc: 'Phê duyệt, kết thúc công việc' },
+          { status: 'in_progress', label: 'Trả lại chỉnh sửa',  icon: 'rotate-ccw',   color: '#3b82f6', desc: 'Chưa đạt, trả về làm lại' },
+        ]
+      : [
+          { status: 'review',    label: 'Đẩy duyệt',  icon: 'help-circle',  color: '#f59e0b', desc: 'Gửi người duyệt kiểm tra' },
+          { status: 'completed', label: 'Hoàn thành', icon: 'check-circle', color: '#22c55e', desc: 'Kết thúc luôn (không cần duyệt)' },
+        ];
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.id = 'task-completion-menu';
+    menu.style.cssText = `
+      position:fixed;z-index:9999;
+      top:${rect.bottom + 6}px;left:${rect.left}px;
+      background:var(--color-card-bg);border:1px solid var(--color-border);
+      border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.22);
+      min-width:230px;padding:5px;animation:notifPop 0.15s ease;`;
+    menu.innerHTML = opts.map(o => `
+      <button data-status="${o.status}" style="
+        width:100%;display:flex;align-items:center;gap:10px;
+        padding:9px 11px;background:none;border:none;border-radius:7px;cursor:pointer;text-align:left;
+        transition:background 0.1s;"
+        onmouseenter="this.style.background='var(--color-bg-hover)'" onmouseleave="this.style.background=''">
+        <span style="width:26px;height:26px;border-radius:50%;background:${o.color};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <i data-lucide="${o.icon}" style="width:15px;height:15px;color:#fff;"></i>
+        </span>
+        <span style="flex:1;min-width:0;">
+          <span style="display:block;font-size:0.83rem;font-weight:600;color:var(--color-text);">${o.label}</span>
+          <span style="display:block;font-size:0.72rem;color:var(--color-text-tertiary);">${o.desc}</span>
+        </span>
+      </button>`).join('');
+    document.body.appendChild(menu);
+    if (window.lucide) lucide.createIcons({ nodes: [menu] });
+
+    menu.querySelectorAll('button[data-status]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const status = btn.dataset.status;
+        menu.remove();
+        this._changeTaskStatus(taskId, status);
+      });
+    });
+
+    setTimeout(() => {
+      const close = (ev) => {
+        if (!menu.contains(ev.target) && !anchorBtn.contains(ev.target)) {
+          menu.remove(); document.removeEventListener('mousedown', close);
+        }
+      };
+      document.addEventListener('mousedown', close);
+    }, 50);
+  },
+
+  // Đổi trạng thái task; nếu chuyển sang review/completed mà chưa có giờ thực tế → bắt nhập trước
+  _changeTaskStatus(taskId, targetStatus) {
+    const task = ASMS.Store.getById('tasks', taskId);
+    if (!task) return;
+    const needHours = (targetStatus === 'review' || targetStatus === 'completed')
+      && !(parseFloat(task.actualHours) > 0);
+    if (needHours) {
+      this._promptActualHoursThenSetStatus(taskId, targetStatus);
+    } else {
+      this._applyStatusUpdate(taskId, targetStatus, null);
+    }
+  },
+
+  _applyStatusUpdate(taskId, targetStatus, actualHours) {
+    const task = ASMS.Store.getById('tasks', taskId);
+    if (!task) return;
+    const today = new Date().toISOString().split('T')[0];
+
+    const updates = { status: targetStatus };
+    if (targetStatus === 'completed')        { updates.progress = 100; updates.completedDate = today; }
+    else if (targetStatus === 'review')      { updates.completedDate = null; }
+    else if (targetStatus === 'in_progress') { updates.completedDate = null; if ((task.progress||0) >= 100) updates.progress = 90; }
+    else if (targetStatus === 'pending')     { updates.progress = 0; updates.completedDate = null; }
+    if (actualHours != null) updates.actualHours = actualHours;
+
+    ASMS.Store.update('tasks', taskId, updates);
+
+    const meta = {
+      completed:   { act: 'Hoàn thành công việc', msg: 'đã hoàn thành',        type: 'success' },
+      review:      { act: 'Đẩy duyệt công việc',  msg: 'đã chuyển sang chờ duyệt', type: 'info' },
+      in_progress: { act: 'Trả lại công việc',    msg: 'được trả lại để chỉnh sửa', type: 'info' },
+      pending:     { act: 'Mở lại công việc',      msg: 'đã mở lại',             type: 'info' },
+    }[targetStatus] || { act: 'Cập nhật công việc', msg: 'đã cập nhật', type: 'info' };
+
+    ASMS.ActivityLog.log(meta.act, 'task', `${task.title}${actualHours != null ? ` — thực tế ${actualHours}h` : ''}`, taskId);
+    ASMS.Utils.showNotification(`"${task.title.slice(0, 30)}" ${meta.msg}`, meta.type);
+
+    // Thông báo cho người liên quan (đẩy duyệt → người duyệt; duyệt/trả lại → người làm)
+    ASMS.Notify?.notifyStatus(task, targetStatus, ASMS.Auth.getCurrentUser()?.employeeId);
+
+    if (targetStatus === 'completed' && task.recurring && task.recurring !== 'none') {
+      this._createNextRecurrence({ ...task, ...updates });
+    }
+
+    this._refreshDataContainer();
+  },
+
+  // Bắt buộc nhập giờ thực tế rồi mới chuyển trạng thái (review / completed)
+  _promptActualHoursThenSetStatus(taskId, targetStatus) {
+    const task = ASMS.Store.getById('tasks', taskId);
+    if (!task) return;
+    const isReview = targetStatus === 'review';
+    const actionLabel = isReview ? 'Đẩy duyệt' : 'Hoàn thành';
+
+    const content = `
+      <form id="actual-hours-form">
+        <p style="font-size:0.85rem;color:var(--color-text-secondary);margin:0 0 14px;line-height:1.5;">
+          Nhập <strong>thời gian thực tế</strong> bạn đã xử lý công việc này trước khi ${isReview ? 'gửi duyệt' : 'hoàn thành'}.
+        </p>
+        <div style="background:var(--color-bg-tertiary);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:0.82rem;">
+          <i data-lucide="clipboard-check" style="width:14px;height:14px;vertical-align:-2px;color:var(--color-accent);"></i>
+          ${ASMS.Utils.escapeHtml(task.title)}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Thời gian thực tế (giờ) <span style="color:red">*</span></label>
+          <input type="number" class="form-input" id="actual-hours-input" min="0.25" step="0.25" value="${task.estimatedHours || ''}" placeholder="VD: 2.5" autofocus>
+          ${task.estimatedHours ? `<small style="color:var(--color-text-tertiary);">Thời gian ước tính ban đầu: ${task.estimatedHours}h</small>` : ''}
+        </div>
+      </form>
+    `;
+
+    const modal = ASMS.Utils.createModal({
+      title: `<i data-lucide="timer" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Nhập thời gian & ${actionLabel}`,
+      content,
+      saveText: `Lưu & ${actionLabel}`,
+      onSave: (overlay, hide) => {
+        const inp = overlay.querySelector('#actual-hours-input');
+        const v   = parseFloat(inp.value);
+        if (isNaN(v) || v <= 0) {
+          ASMS.Utils.showNotification('Vui lòng nhập số giờ thực tế đã xử lý (lớn hơn 0)', 'warning');
+          inp.focus();
+          return;
+        }
+        hide();
+        this._applyStatusUpdate(taskId, targetStatus, v);
+      }
+    });
+
+    modal.show();
+    setTimeout(() => {
+      if (window.lucide) lucide.createIcons();
+      const el = document.getElementById('actual-hours-input');
+      el?.focus(); el?.select();
+    }, 60);
+  },
+
   _showAddProjectModal(parentId = null) {
     const employees  = ASMS.Store.getAll('employees');
     const customers  = ASMS.Store.getAll('customers');
@@ -5433,6 +5560,7 @@ ASMS.Pages.Tasks = {
             };
             const newTask = ASMS.Store.add('tasks', taskData);
             ASMS.ActivityLog.log('Thêm mới công việc', 'task', `CEO/Quản trị tạo công việc mới "${title}"`, newTask.id);
+            ASMS.Notify?.notifyAssignment(newTask, user.employeeId);
           });
           ASMS.Utils.showNotification(`Đã khởi tạo ${assigneeIds.length} công việc mới thành công!`, 'success');
         } else {
@@ -5443,7 +5571,11 @@ ASMS.Pages.Tasks = {
             recurring, recurringDays, recurringCustomInterval, recurringCustomUnit,
             startDate, dueDate, estimatedHours, actualHours, followers: finalFollowers
           };
+          const prevTask = ASMS.Store.getById('tasks', taskId);
           ASMS.Store.update('tasks', taskId, taskData);
+          if ((prevTask?.assigneeId||'') !== (assigneeId||'') && assigneeId) {
+            ASMS.Notify?.notifyAssignment({ ...prevTask, ...taskData, id: taskId }, user.employeeId);
+          }
           this._addTaskHistory(taskId, 'Cập nhật thông tin công việc', '', 'edit');
           ASMS.ActivityLog.log('Cập nhật công việc', 'task', `Cập nhật thông tin task "${title}"`, taskId);
           ASMS.Utils.showNotification('Đã cập nhật công việc thành công!', 'success');

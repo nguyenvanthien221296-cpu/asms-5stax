@@ -642,7 +642,230 @@ ASMS.Store = (() => {
       }
     ];
 
+    data.projectTemplates = buildDefaultProjectTemplates();
+    data.taxObligationTypes = buildDefaultTaxObligationTypes();
+    data.taxObligationConfigs = buildDefaultTaxConfigs();
+    data.taxFilings = [];
+
     saveToStorage();
+  }
+
+  function buildDefaultProjectTemplates() {
+    return [
+      {
+        id: 'TPL-TAX-AUDIT',
+        name: 'Chuẩn bị trước khi đoàn thuế xuống',
+        description: 'Quy trình rà soát toàn diện hồ sơ kế toán trước kỳ thanh tra thuế. Mục tiêu: hồ sơ đầy đủ, số liệu khớp, có file giải trình, hạn chế tối đa truy thu – phạt.',
+        category: 'Thuế', icon: 'shield-check', color: '#ef4444', builtIn: true,
+        sections: [
+          { name: 'Đọc quyết định & Lập kế hoạch', color: '#3b82f6', tasks: [
+            { title: 'Đọc kỹ quyết định thanh tra', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 2, description: 'Ghi chú ngay: năm rủi ro, kỳ lỗ, kỳ hoàn thuế, kỳ doanh thu tăng/giảm mạnh.', subtasks: ['Xác định thời kỳ thanh tra', 'Liệt kê các sắc thuế: GTGT / TNDN / TNCN / Hóa đơn', 'Xác định nội dung trọng tâm', 'Ghi nhận thời gian bắt đầu'] },
+            { title: 'Lập team phụ trách', serviceType: 'Khác', priority: 'high', estimatedHours: 1, description: 'Phân công rõ người phụ trách từng mảng — không để 1 người ôm hết.', subtasks: ['Phụ trách mảng Hóa đơn', 'Phụ trách mảng Ngân hàng', 'Phụ trách mảng Lương', 'Phụ trách mảng Kho', 'Phụ trách mảng Công nợ', 'Phụ trách Hồ sơ pháp lý'] },
+            { title: 'Backup dữ liệu ngay', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Lưu ra ổ cứng / Cloud / USB riêng.', subtasks: ['Backup data phần mềm kế toán', 'Backup file Excel', 'Backup hóa đơn điện tử', 'Sao lưu Token', 'Sao lưu sổ phụ ngân hàng', 'Scan hồ sơ giấy'] },
+          ]},
+          { name: 'Rà soát tờ khai & BCTC', color: '#22c55e', tasks: [
+            { title: 'Đối chiếu số liệu lớn (phải khớp)', serviceType: 'BCTC', priority: 'high', estimatedHours: 4, description: 'Các cặp số liệu bắt buộc phải khớp giữa tờ khai và BCTC.', subtasks: ['Doanh thu VAT ↔ Doanh thu BCTC', 'VAT ↔ Số cái 3331', 'TNDN ↔ Báo cáo KQKD', 'TNCN ↔ Bảng lương', 'Kho ↔ Giá vốn'] },
+            { title: 'Rà các chỉ tiêu "bị soi"', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 3, description: 'Các khoản rủi ro cao thường bị đoàn hỏi đầu tiên.', subtasks: ['Lỗ nhiều năm', 'VAT âm kéo dài', 'Doanh thu thấp bất thường', 'Chi phí tăng mạnh', 'Tiền mặt lớn', 'Công nợ treo lâu'] },
+            { title: 'In bảng tổng hợp', serviceType: 'BCTC', priority: 'medium', estimatedHours: 2, description: 'Đoàn thường hỏi các file này đầu tiên — nên chuẩn bị sẵn.', subtasks: ['Tổng hợp doanh thu theo tháng', 'Bảng VAT đầu ra – đầu vào', 'Tỷ lệ lãi gộp', 'Danh mục chi phí lớn', 'Danh mục công nợ lớn'] },
+          ]},
+          { name: 'Rà hóa đơn đầu ra', color: '#f59e0b', tasks: [
+            { title: 'Kiểm tra doanh thu', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 3, description: 'Đối chiếu doanh thu trên nhiều nguồn chứng từ.', subtasks: ['So hóa đơn', 'So hợp đồng', 'So biên bản nghiệm thu', 'So phiếu xuất', 'So sao kê'] },
+            { title: 'Kiểm tra thời điểm xuất hóa đơn', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 3, description: 'Đây là lỗi bị phạt rất nhiều. Áp dụng theo NĐ 123/2020/NĐ-CP và NĐ 70/2025/NĐ-CP.', subtasks: ['Soát hóa đơn thu tiền nhưng chưa xuất', 'Soát giao hàng trước – xuất sau', 'Soát nghiệm thu xong chưa xuất'] },
+            { title: 'Kiểm tra thuế suất', serviceType: 'Kê khai thuế', priority: 'medium', estimatedHours: 2, description: 'Đặc biệt: hàng giảm VAT 8% phải đúng đối tượng theo NĐ 174/2025/NĐ-CP.', subtasks: ['Soát thuế suất 0%', 'Soát thuế suất 5%', 'Soát thuế suất 8%', 'Soát thuế suất 10%'] },
+          ]},
+          { name: 'Rà hóa đơn đầu vào', color: '#8b5cf6', tasks: [
+            { title: 'Kiểm tra tính hợp lệ', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 3, description: 'Mỗi khoản chi phải có đủ bộ chứng từ hợp lệ.', subtasks: ['Có hóa đơn', 'Có hợp đồng', 'Có biên bản', 'Có phiếu nhập', 'Có chứng từ thanh toán'] },
+            { title: 'Soát thanh toán không dùng tiền mặt', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 3, description: 'Cập nhật 2026: khoản chi từ 5 triệu đồng trở lên phải thanh toán không dùng tiền mặt mới được tính chi phí được trừ.', subtasks: ['Kiểm tra chuyển khoản đúng tên', 'Kiểm tra đúng tài khoản', 'Kiểm tra nội dung rõ ràng'] },
+            { title: 'Soát hóa đơn rủi ro (kiểm tra NCC)', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 2, description: 'Nếu nghi ngờ → chuẩn bị giải trình sớm.', subtasks: ['NCC có hoạt động thật không', 'MST còn hoạt động không', 'Ngành nghề có phù hợp không'] },
+          ]},
+          { name: 'Lương – BHXH – TNCN', color: '#06b6d4', tasks: [
+            { title: 'Rà hồ sơ lao động', serviceType: 'Khác', priority: 'high', estimatedHours: 3, description: 'Chuẩn bị đầy đủ hồ sơ nhân sự.', subtasks: ['HĐLĐ', 'CCCD', 'MST cá nhân', 'Hồ sơ BHXH', 'Quy chế lương', 'Bảng công', 'Bảng lương'] },
+            { title: 'Kiểm tra rủi ro nhân sự', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 2, description: 'Các dấu hiệu thường bị loại chi phí lương.', subtasks: ['Lương cao bất thường', 'Không đóng BHXH', 'Nhân sự ảo', 'Trả lương tiền mặt'] },
+            { title: 'Soát thuế TNCN', serviceType: 'Kê khai thuế', priority: 'medium', estimatedHours: 2, description: 'Thu nhập chịu thuế TNCN thực hiện theo Luật Thuế TNCN 109/2025/QH15.', subtasks: ['Đăng ký MST', 'Người phụ thuộc', 'Khấu trừ đúng', 'Quyết toán đúng'] },
+          ]},
+          { name: 'Kho – TSCĐ – Ngân hàng', color: '#10b981', tasks: [
+            { title: 'Kiểm tra kho', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 3, description: 'Cực kỳ nguy hiểm: âm kho, tồn kho ảo.', subtasks: ['So thẻ kho', 'So phiếu nhập xuất', 'So sổ kho', 'So giá vốn'] },
+            { title: 'Kiểm tra TSCĐ', serviceType: 'Sổ sách kế toán', priority: 'medium', estimatedHours: 2, description: 'Thuế rất hay loại: xe cá nhân, nhà cá nhân, TSCĐ không dùng SXKD.', subtasks: ['Có hóa đơn', 'Có hợp đồng', 'Có biên bản bàn giao', 'Có quyết định sử dụng', 'Kiểm tra khấu hao'] },
+            { title: 'Rà ngân hàng', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Soi mạnh: TK cá nhân nhận tiền, chuyển khoản lòng vòng, thu hộ – chi hộ.', subtasks: ['So sổ phụ', 'So UNC', 'So sổ kế toán'] },
+          ]},
+          { name: 'Diễn tập tiếp đoàn', color: '#a855f7', tasks: [
+            { title: 'Chuẩn bị phòng làm việc', serviceType: 'Khác', priority: 'medium', estimatedHours: 1, description: 'Sẵn sàng cơ sở vật chất tiếp đoàn.', subtasks: ['Máy in', 'Wifi', 'Bàn riêng', 'Hồ sơ đã phân loại', 'USB scan'] },
+            { title: 'Chuẩn bị checklist bàn giao', serviceType: 'Khác', priority: 'high', estimatedHours: 1, description: 'Không giao hồ sơ bằng miệng.', subtasks: ['Có ký nhận', 'Có ngày giờ', 'Có người giao nhận'] },
+            { title: 'Chuẩn bị file giải trình mẫu', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 3, description: 'Nên viết trước 1 file Word giải trình cho các câu hỏi hay gặp.', subtasks: ['Vì sao lỗ?', 'Vì sao VAT âm?', 'Vì sao doanh thu giảm?', 'Vì sao chi phí tăng?', 'Vì sao tồn kho lớn?'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-TAX-MONTHLY', name: 'Kê khai thuế hàng tháng / quý',
+        description: 'Quy trình kê khai thuế định kỳ: thu thập chứng từ → nhập liệu → lập & nộp tờ khai → lưu hồ sơ.',
+        category: 'Thuế', icon: 'file-text', color: '#3b82f6', builtIn: true,
+        sections: [
+          { name: 'Thu thập chứng từ', color: '#3b82f6', tasks: [
+            { title: 'Thu thập hóa đơn đầu vào & đầu ra', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 2, description: 'Tải đầy đủ hóa đơn điện tử và đối chiếu bảng kê.', subtasks: ['Tải hóa đơn điện tử đầu vào', 'Tải hóa đơn đầu ra', 'Đối chiếu với bảng kê', 'Phân loại theo thuế suất'] },
+            { title: 'Thu thập chứng từ ngân hàng & tiền mặt', serviceType: 'Sổ sách kế toán', priority: 'medium', estimatedHours: 1, description: 'Lấy đủ sổ phụ và chứng từ thu chi.', subtasks: ['Sổ phụ ngân hàng', 'Phiếu thu / phiếu chi', 'Ủy nhiệm chi (UNC)'] },
+          ]},
+          { name: 'Nhập liệu & hạch toán', color: '#22c55e', tasks: [
+            { title: 'Nhập hóa đơn vào phần mềm', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 3, description: 'Nhập đầy đủ, kiểm tra trùng/sót.', subtasks: ['Nhập hóa đơn mua vào', 'Nhập hóa đơn bán ra', 'Kiểm tra trùng / sót hóa đơn'] },
+            { title: 'Hạch toán nghiệp vụ khác', serviceType: 'Sổ sách kế toán', priority: 'medium', estimatedHours: 2, description: 'Các bút toán định kỳ.', subtasks: ['Hạch toán lương', 'Khấu hao TSCĐ', 'Phân bổ chi phí trả trước'] },
+          ]},
+          { name: 'Lập & nộp tờ khai', color: '#f59e0b', tasks: [
+            { title: 'Lập tờ khai GTGT (01/GTGT)', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 2, description: 'Kiểm tra khớp thuế đầu ra – đầu vào.', subtasks: ['Kiểm tra chỉ tiêu 22–43', 'Đối chiếu thuế đầu ra – đầu vào', 'Soát thuế suất 8% / 10%'] },
+            { title: 'Lập tờ khai TNCN (nếu có)', serviceType: 'Kê khai thuế', priority: 'medium', estimatedHours: 1, description: 'Khấu trừ và kê khai TNCN.', subtasks: ['Tính khấu trừ TNCN', 'Lập tờ khai 05/KK-TNCN'] },
+            { title: 'Nộp tờ khai & nộp thuế', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 1, description: 'Ký số nộp đúng hạn, lưu xác nhận.', subtasks: ['Ký số nộp tờ khai', 'Lập giấy nộp tiền (nếu phát sinh)', 'Lưu xác nhận nộp của CQT'] },
+          ]},
+          { name: 'Lưu hồ sơ & báo cáo khách', color: '#8b5cf6', tasks: [
+            { title: 'Sắp xếp & lưu trữ hồ sơ', serviceType: 'Khác', priority: 'medium', estimatedHours: 1, description: 'Lưu cả bản giấy và bản mềm theo kỳ.', subtasks: ['Đóng tập chứng từ theo kỳ', 'Lưu file mềm vào thư mục khách', 'Gửi báo cáo nghĩa vụ thuế cho khách'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-FS-YEAREND', name: 'Quyết toán & Lập BCTC năm',
+        description: 'Quy trình khóa sổ cuối năm, kết chuyển, quyết toán thuế TNDN/TNCN và lập – nộp BCTC năm.',
+        category: 'BCTC', icon: 'book-open-check', color: '#22c55e', builtIn: true,
+        sections: [
+          { name: 'Khóa sổ & đối chiếu cuối năm', color: '#3b82f6', tasks: [
+            { title: 'Đối chiếu công nợ', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 3, description: 'Đối chiếu và xác nhận công nợ trước khi khóa sổ.', subtasks: ['Đối chiếu 131 (phải thu)', 'Đối chiếu 331 (phải trả)', 'Gửi thư xác nhận công nợ'] },
+            { title: 'Kiểm kê & đối chiếu tài sản', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 3, description: 'Kiểm kê thực tế đối chiếu sổ sách.', subtasks: ['Kiểm kê tiền mặt / quỹ', 'Kiểm kê kho 152/155/156', 'Đối chiếu TSCĐ'] },
+          ]},
+          { name: 'Bút toán kết chuyển', color: '#06b6d4', tasks: [
+            { title: 'Phân bổ & khấu hao', serviceType: 'Sổ sách kế toán', priority: 'medium', estimatedHours: 2, description: 'Hoàn tất các bút toán phân bổ cuối kỳ.', subtasks: ['Khấu hao TSCĐ cả năm', 'Phân bổ CCDC / chi phí trả trước'] },
+            { title: 'Kết chuyển cuối kỳ', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Xác định kết quả kinh doanh.', subtasks: ['Kết chuyển doanh thu – chi phí', 'Xác định kết quả kinh doanh', 'Kết chuyển lãi/lỗ về 421'] },
+          ]},
+          { name: 'Quyết toán thuế', color: '#f59e0b', tasks: [
+            { title: 'Quyết toán thuế TNDN', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 4, description: 'Điều chỉnh chi phí không được trừ.', subtasks: ['Lập tờ khai 03/TNDN', 'Điều chỉnh chi phí không được trừ', 'Xác định thuế TNDN phải nộp'] },
+            { title: 'Quyết toán thuế TNCN', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 3, description: 'Quyết toán cho DN và người lao động.', subtasks: ['Lập tờ khai 05/QTT-TNCN', 'Quyết toán cho người lao động', 'Đối chiếu với bảng lương cả năm'] },
+          ]},
+          { name: 'Lập & nộp BCTC', color: '#8b5cf6', tasks: [
+            { title: 'Lập bộ Báo cáo tài chính', serviceType: 'BCTC', priority: 'high', estimatedHours: 4, description: 'Lập đầy đủ 4 báo cáo.', subtasks: ['Bảng cân đối kế toán', 'Báo cáo kết quả kinh doanh', 'Báo cáo lưu chuyển tiền tệ', 'Thuyết minh BCTC'] },
+            { title: 'Nộp BCTC & lưu hồ sơ', serviceType: 'BCTC', priority: 'high', estimatedHours: 1, description: 'Nộp đúng hạn cho cơ quan liên quan.', subtasks: ['Nộp qua HTKK / eTax', 'Nộp cơ quan thuế & thống kê', 'Lưu xác nhận & hồ sơ quyết toán'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-VAT-REFUND', name: 'Hồ sơ Hoàn thuế GTGT',
+        description: 'Quy trình lập và theo dõi hồ sơ hoàn thuế GTGT: đánh giá điều kiện → tập hợp chứng từ → lập hồ sơ → nộp & theo dõi.',
+        category: 'Hoàn thuế', icon: 'hand-coins', color: '#f59e0b', builtIn: true,
+        sections: [
+          { name: 'Đánh giá điều kiện hoàn thuế', color: '#3b82f6', tasks: [
+            { title: 'Xác định trường hợp được hoàn', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 2, description: 'Xác định đúng diện hoàn.', subtasks: ['Hoàn do xuất khẩu', 'Hoàn do dự án đầu tư', 'Số thuế âm lũy kế đạt ngưỡng'] },
+            { title: 'Kiểm tra điều kiện hoàn', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 2, description: 'Đảm bảo đủ điều kiện.', subtasks: ['Hóa đơn đầu vào hợp lệ', 'Thanh toán qua ngân hàng', 'Tờ khai đã nộp đầy đủ'] },
+          ]},
+          { name: 'Tập hợp chứng từ', color: '#22c55e', tasks: [
+            { title: 'Tập hợp chứng từ đầu vào', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 3, description: 'Sắp xếp đầy đủ chứng từ.', subtasks: ['Bảng kê hóa đơn đầu vào', 'Chứng từ thanh toán không tiền mặt', 'Hợp đồng liên quan'] },
+            { title: 'Hồ sơ xuất khẩu (nếu có)', serviceType: 'Hoàn thuế GTGT', priority: 'medium', estimatedHours: 2, description: 'Bổ sung hồ sơ hàng xuất khẩu.', subtasks: ['Tờ khai hải quan', 'Hợp đồng ngoại thương', 'Chứng từ thanh toán quốc tế'] },
+          ]},
+          { name: 'Lập hồ sơ hoàn', color: '#f59e0b', tasks: [
+            { title: 'Lập giấy đề nghị hoàn (01/HT)', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 2, description: 'Điền mẫu và lập bảng kê.', subtasks: ['Điền mẫu 01/HT', 'Lập bảng kê hồ sơ kèm theo'] },
+            { title: 'Rà soát rủi ro nhà cung cấp', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 2, description: 'Tránh hồ sơ bị loại do NCC rủi ro.', subtasks: ['Kiểm tra NCC bỏ trốn / ngừng hoạt động', 'MST còn hoạt động'] },
+          ]},
+          { name: 'Nộp & theo dõi', color: '#8b5cf6', tasks: [
+            { title: 'Nộp hồ sơ hoàn thuế', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 1, description: 'Nộp và lưu giấy tiếp nhận.', subtasks: ['Nộp qua eTax', 'Lưu giấy tiếp nhận hồ sơ'] },
+            { title: 'Giải trình & theo dõi quyết định', serviceType: 'Hoàn thuế GTGT', priority: 'high', estimatedHours: 3, description: 'Theo dõi đến khi tiền hoàn về.', subtasks: ['Chuẩn bị giải trình khi CQT yêu cầu', 'Theo dõi quyết định hoàn', 'Đối chiếu tiền hoàn về tài khoản'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-ONBOARD', name: 'Onboarding khách hàng mới',
+        description: 'Quy trình tiếp nhận khách hàng dịch vụ mới: ký kết → khảo sát → thiết lập hệ thống → bàn giao quy trình.',
+        category: 'Khách hàng', icon: 'user-plus', color: '#06b6d4', builtIn: true,
+        sections: [
+          { name: 'Ký kết & tiếp nhận', color: '#3b82f6', tasks: [
+            { title: 'Ký hợp đồng dịch vụ', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Thống nhất phạm vi và giá dịch vụ.', subtasks: ['Thống nhất phạm vi dịch vụ', 'Báo giá & thương lượng', 'Ký hợp đồng dịch vụ'] },
+            { title: 'Thu thập hồ sơ pháp lý', serviceType: 'Khác', priority: 'high', estimatedHours: 1, description: 'Lấy đủ hồ sơ để bắt đầu.', subtasks: ['Giấy phép kinh doanh', 'CCCD người đại diện', 'Thông tin tài khoản ngân hàng', 'Token / chữ ký số'] },
+          ]},
+          { name: 'Khảo sát hiện trạng', color: '#22c55e', tasks: [
+            { title: 'Đánh giá sổ sách bàn giao', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 3, description: 'Nắm tình trạng số liệu kỳ trước.', subtasks: ['Nhận dữ liệu kế toán kỳ trước', 'Đánh giá tình trạng số liệu', 'Lập biên bản bàn giao'] },
+            { title: 'Rà soát nghĩa vụ thuế', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 2, description: 'Kiểm tra tình trạng thuế của khách.', subtasks: ['Tra cứu tình trạng MST', 'Kiểm tra tờ khai đã nộp', 'Kiểm tra nợ thuế'] },
+          ]},
+          { name: 'Thiết lập hệ thống', color: '#f59e0b', tasks: [
+            { title: 'Khởi tạo dữ liệu kế toán', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Tạo hồ sơ và nhập số dư đầu kỳ.', subtasks: ['Tạo hồ sơ khách trên phần mềm', 'Thiết lập danh mục tài khoản', 'Nhập số dư đầu kỳ'] },
+            { title: 'Phân công & lập kế hoạch', serviceType: 'Khác', priority: 'medium', estimatedHours: 1, description: 'Giao việc và thiết lập nhắc hạn.', subtasks: ['Phân công kế toán phụ trách', 'Lập lịch kê khai định kỳ', 'Thiết lập nhắc hạn'] },
+          ]},
+          { name: 'Bàn giao quy trình', color: '#8b5cf6', tasks: [
+            { title: 'Hướng dẫn khách hàng', serviceType: 'Khác', priority: 'medium', estimatedHours: 1, description: 'Thống nhất cách phối hợp lâu dài.', subtasks: ['Hướng dẫn cách gửi chứng từ', 'Thống nhất đầu mối liên hệ', 'Lịch cung cấp số liệu hàng kỳ'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-BOOK-REVIEW', name: 'Soát xét sổ sách kế toán',
+        description: 'Quy trình rà soát toàn diện sổ sách để phát hiện sai sót: tiền & công nợ → doanh thu – chi phí → kho & tài sản → thuế & tổng hợp.',
+        category: 'Soát xét', icon: 'search-check', color: '#8b5cf6', builtIn: true,
+        sections: [
+          { name: 'Soát xét tiền & công nợ', color: '#3b82f6', tasks: [
+            { title: 'Soát tiền mặt & ngân hàng', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Phát hiện chênh lệch và âm quỹ.', subtasks: ['Đối chiếu số dư quỹ tiền mặt', 'Đối chiếu sổ phụ ngân hàng', 'Phát hiện âm quỹ'] },
+            { title: 'Soát công nợ', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Rà tuổi nợ và khoản treo lâu.', subtasks: ['Phân tích tuổi nợ 131 / 331', 'Công nợ treo lâu bất thường', 'Đối chiếu chi tiết công nợ'] },
+          ]},
+          { name: 'Soát doanh thu – chi phí', color: '#22c55e', tasks: [
+            { title: 'Soát doanh thu', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Kiểm tra tính hợp lý và thời điểm ghi nhận.', subtasks: ['Tính hợp lý của doanh thu', 'Thời điểm ghi nhận doanh thu', 'Đối chiếu doanh thu với hóa đơn'] },
+            { title: 'Soát chi phí', serviceType: 'Tư vấn thuế', priority: 'high', estimatedHours: 3, description: 'Phát hiện chi phí rủi ro bị loại.', subtasks: ['Chi phí không có hóa đơn', 'Chi phí không được trừ', 'Tỷ lệ chi phí / doanh thu bất thường'] },
+          ]},
+          { name: 'Soát kho & tài sản', color: '#f59e0b', tasks: [
+            { title: 'Soát hàng tồn kho', serviceType: 'Sổ sách kế toán', priority: 'high', estimatedHours: 2, description: 'Các dấu hiệu kho bất thường.', subtasks: ['Phát hiện âm kho', 'Hàng tồn kho lâu', 'Giá vốn bất thường'] },
+            { title: 'Soát TSCĐ & CCDC', serviceType: 'Sổ sách kế toán', priority: 'medium', estimatedHours: 2, description: 'Kiểm tra khấu hao và hồ sơ tài sản.', subtasks: ['Khấu hao đúng quy định', 'Hồ sơ TSCĐ đầy đủ', 'Phân bổ CCDC hợp lý'] },
+          ]},
+          { name: 'Soát thuế & tổng hợp', color: '#ef4444', tasks: [
+            { title: 'Soát nghĩa vụ thuế', serviceType: 'Kê khai thuế', priority: 'high', estimatedHours: 2, description: 'Đối chiếu tờ khai với sổ sách.', subtasks: ['Đối chiếu tờ khai vs sổ sách', 'Soát thuế GTGT', 'Soát TNDN tạm tính'] },
+            { title: 'Lập báo cáo soát xét', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Tổng hợp sai sót và đề xuất điều chỉnh.', subtasks: ['Tổng hợp các sai sót', 'Đề xuất bút toán điều chỉnh', 'Gửi báo cáo cho khách hàng'] },
+          ]},
+        ]
+      },
+      {
+        id: 'TPL-FS-AUDIT', name: 'Kiểm toán Báo cáo tài chính',
+        description: 'Quy trình kiểm toán BCTC: lập kế hoạch → thử nghiệm kiểm soát → thử nghiệm cơ bản → tổng hợp & phát hành.',
+        category: 'Kiểm toán', icon: 'file-check', color: '#ef4444', builtIn: true,
+        sections: [
+          { name: 'Lập kế hoạch kiểm toán', color: '#3b82f6', tasks: [
+            { title: 'Tìm hiểu đơn vị & môi trường', serviceType: 'Khác', priority: 'high', estimatedHours: 3, description: 'Nền tảng đánh giá rủi ro.', subtasks: ['Tìm hiểu ngành nghề & hoạt động', 'Đánh giá hệ thống kiểm soát nội bộ', 'Đánh giá rủi ro có sai sót trọng yếu'] },
+            { title: 'Xác định mức trọng yếu', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Cơ sở xác định phạm vi và cỡ mẫu.', subtasks: ['Mức trọng yếu tổng thể', 'Mức trọng yếu thực hiện', 'Xác định phạm vi kiểm toán'] },
+          ]},
+          { name: 'Thử nghiệm kiểm soát', color: '#22c55e', tasks: [
+            { title: 'Đánh giá kiểm soát nội bộ', serviceType: 'Khác', priority: 'medium', estimatedHours: 3, description: 'Kiểm tra tính hữu hiệu các chu trình chính.', subtasks: ['Chu trình bán hàng – thu tiền', 'Chu trình mua hàng – trả tiền', 'Chu trình tiền lương'] },
+          ]},
+          { name: 'Thử nghiệm cơ bản', color: '#f59e0b', tasks: [
+            { title: 'Kiểm tra tiền & tương đương tiền', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Xác nhận số dư và kiểm kê.', subtasks: ['Gửi thư xác nhận ngân hàng', 'Chứng kiến kiểm kê quỹ'] },
+            { title: 'Kiểm tra công nợ', serviceType: 'Khác', priority: 'high', estimatedHours: 3, description: 'Xác nhận và kiểm tra sau niên độ.', subtasks: ['Gửi thư xác nhận 131 / 331', 'Kiểm tra nghiệp vụ sau niên độ'] },
+            { title: 'Kiểm tra hàng tồn kho', serviceType: 'Khác', priority: 'high', estimatedHours: 3, description: 'Hiện hữu và giá trị thuần.', subtasks: ['Chứng kiến kiểm kê', 'Kiểm tra giá trị thuần có thể thực hiện'] },
+            { title: 'Kiểm tra TSCĐ, doanh thu & chi phí', serviceType: 'Khác', priority: 'high', estimatedHours: 4, description: 'Kiểm tra tính đầy đủ và đúng kỳ.', subtasks: ['Kiểm tra tăng / giảm TSCĐ', 'Kiểm tra cut-off doanh thu', 'Kiểm tra tính đầy đủ của chi phí'] },
+          ]},
+          { name: 'Tổng hợp & phát hành', color: '#8b5cf6', tasks: [
+            { title: 'Tổng hợp bút toán điều chỉnh', serviceType: 'Khác', priority: 'high', estimatedHours: 2, description: 'Trao đổi và thống nhất với đơn vị.', subtasks: ['Lập danh sách bút toán điều chỉnh', 'Trao đổi với đơn vị được kiểm toán'] },
+            { title: 'Phát hành báo cáo kiểm toán', serviceType: 'Khác', priority: 'high', estimatedHours: 3, description: 'Soát xét hồ sơ và phát hành ý kiến.', subtasks: ['Soát xét hồ sơ kiểm toán', 'Lập thư quản lý', 'Phát hành BCKT & ý kiến kiểm toán'] },
+          ]},
+        ]
+      }
+    ];
+  }
+
+  function buildDefaultTaxObligationTypes() {
+    return [
+      { id: 'TAX-GTGT',    code: 'GTGT',    name: 'Tờ khai thuế GTGT',                  freqOptions: ['monthly', 'quarterly'], defaultFrequency: 'monthly',   serviceType: 'Kê khai thuế', color: '#3b82f6', icon: 'receipt' },
+      { id: 'TAX-TNCN',    code: 'TNCN',    name: 'Tờ khai thuế TNCN',                  freqOptions: ['monthly', 'quarterly'], defaultFrequency: 'monthly',   serviceType: 'Kê khai thuế', color: '#8b5cf6', icon: 'user' },
+      { id: 'TAX-TNDN-TT', code: 'TNDN_TT', name: 'Tạm nộp thuế TNDN',                  freqOptions: ['quarterly'],            defaultFrequency: 'quarterly', serviceType: 'Kê khai thuế', color: '#f59e0b', icon: 'building-2' },
+      { id: 'TAX-HDON',    code: 'BC_HDON', name: 'Báo cáo tình hình sử dụng hóa đơn',  freqOptions: ['quarterly'],            defaultFrequency: 'quarterly', serviceType: 'Kê khai thuế', color: '#06b6d4', icon: 'file-text' },
+      { id: 'TAX-MONBAI',  code: 'MON_BAI', name: 'Lệ phí môn bài',                      freqOptions: ['yearly'],               defaultFrequency: 'yearly',    serviceType: 'Kê khai thuế', color: '#ef4444', icon: 'coins' },
+      { id: 'TAX-BCTC',    code: 'BCTC',    name: 'Quyết toán TNDN & BCTC năm',          freqOptions: ['yearly'],               defaultFrequency: 'yearly',    serviceType: 'BCTC',         color: '#22c55e', icon: 'book-open-check' },
+      { id: 'TAX-QTTNCN',  code: 'QT_TNCN', name: 'Quyết toán thuế TNCN năm',            freqOptions: ['yearly'],               defaultFrequency: 'yearly',    serviceType: 'Kê khai thuế', color: '#a855f7', icon: 'user-check' },
+    ];
+  }
+
+  function buildDefaultTaxConfigs() {
+    const full = (freq) => ([
+      { typeId: 'TAX-GTGT',    frequency: freq,        active: true },
+      { typeId: 'TAX-TNCN',    frequency: freq,        active: true },
+      { typeId: 'TAX-TNDN-TT', frequency: 'quarterly', active: true },
+      { typeId: 'TAX-HDON',    frequency: 'quarterly', active: true },
+      { typeId: 'TAX-MONBAI',  frequency: 'yearly',    active: true },
+      { typeId: 'TAX-BCTC',    frequency: 'yearly',    active: true },
+      { typeId: 'TAX-QTTNCN',  frequency: 'yearly',    active: true },
+    ]);
+    return [
+      { id: 'TXC-001', customerId: 'KH-001', obligations: full('monthly') },
+      { id: 'TXC-002', customerId: 'KH-002', obligations: full('monthly') },
+      { id: 'TXC-003', customerId: 'KH-003', obligations: full('quarterly') },
+      { id: 'TXC-004', customerId: 'KH-004', obligations: full('monthly') },
+      { id: 'TXC-005', customerId: 'KH-005', obligations: full('quarterly') },
+      { id: 'TXC-006', customerId: 'KH-006', obligations: full('monthly') },
+    ];
   }
 
   // Initialize
@@ -685,6 +908,37 @@ ASMS.Store = (() => {
     ensureCollection('benefits');
     ensureCollection('employeeBenefits');
     ensureCollection('payrollRecords');
+    ensureCollection('projectCostAllocations');
+    ensureCollection('timesheets');
+    ensureCollection('notifications');
+
+    // Migrate: gộp các mẫu dự án hệ thống còn thiếu theo id (giữ nguyên mẫu tự tạo)
+    ensureCollection('projectTemplates');
+    const existingTpls = data.projectTemplates || [];
+    const existingTplIds = new Set(existingTpls.map(t => t.id));
+    let tplAdded = false;
+    buildDefaultProjectTemplates().forEach(def => {
+      if (!existingTplIds.has(def.id)) { existingTpls.push(def); tplAdded = true; }
+    });
+    data.projectTemplates = existingTpls;
+    if (tplAdded) saveToStorage();
+
+    // Migrate: thuế — danh mục loại + cấu hình KH + bản ghi nộp
+    ensureCollection('taxObligationTypes');
+    ensureCollection('taxObligationConfigs');
+    ensureCollection('taxFilings');
+    const existTypes = data.taxObligationTypes || [];
+    const existTypeIds = new Set(existTypes.map(t => t.id));
+    let typeAdded = false;
+    buildDefaultTaxObligationTypes().forEach(def => {
+      if (!existTypeIds.has(def.id)) { existTypes.push(def); typeAdded = true; }
+    });
+    data.taxObligationTypes = existTypes;
+    if (!data.taxObligationConfigs || data.taxObligationConfigs.length === 0) {
+      data.taxObligationConfigs = buildDefaultTaxConfigs();
+      typeAdded = true;
+    }
+    if (typeAdded) saveToStorage();
   }
 
   return {

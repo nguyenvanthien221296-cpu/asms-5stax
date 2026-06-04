@@ -97,7 +97,10 @@ ASMS.Pages.Finance = (() => {
           <i data-lucide="receipt" style="width:15px;height:15px"></i> Chi phí
         </button>
         <button class="tab-btn" data-tab="summary">
-          <i data-lucide="bar-chart-3" style="width:15px;height:15px"></i> Tổng hợp
+          <i data-lucide="bar-chart-3" style="width:15px;height:15px"></i> Tổng hợp (KQKD)
+        </button>
+        <button class="tab-btn" data-tab="position">
+          <i data-lucide="scale" style="width:15px;height:15px"></i> Tình hình TC
         </button>
       </div>
 
@@ -109,6 +112,9 @@ ASMS.Pages.Finance = (() => {
       </div>
       <div class="tab-content" id="tab-summary" style="display:none;">
         ${renderSummaryTab()}
+      </div>
+      <div class="tab-content" id="tab-position" style="display:none;">
+        ${renderPositionTab()}
       </div>
     `;
   }
@@ -144,11 +150,23 @@ ASMS.Pages.Finance = (() => {
             ${categories.map(c => `<option value="${c}" ${invoiceFilters.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
           </select>
         </div>
-        <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2);">
+        <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2); flex-wrap:wrap;">
           <button class="btn btn--primary btn--sm" id="btn-add-invoice"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo hóa đơn</button>
+          <button class="btn btn--secondary btn--sm" id="btn-inv-template" style="border-color:var(--color-success);color:var(--color-success);" title="Tải file Excel mẫu"><i data-lucide="file-down" style="width:14px;height:14px"></i> Tải mẫu</button>
+          <button class="btn btn--secondary btn--sm" id="btn-inv-import" title="Nhập hóa đơn hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
+          <input type="file" id="inv-import-file" accept=".xlsx,.xls" style="display:none">
           <button class="btn btn--secondary btn--sm" id="btn-export-invoices"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
         </div>
       </div>
+
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <h3 style="margin-bottom:var(--space-3);">Doanh thu theo tháng</h3>
+        <div class="chart-container" style="height:300px;">
+          <canvas id="revenue-bar-chart"></canvas>
+        </div>
+      </div>
+
+      ${renderRevenueStructureCard()}
 
       <div class="card" style="margin-bottom:var(--space-4);">
         <table class="data-table" id="invoice-table">
@@ -185,13 +203,6 @@ ASMS.Pages.Finance = (() => {
             `).join('')}
           </tbody>
         </table>
-      </div>
-
-      <div class="card">
-        <h3 style="margin-bottom:var(--space-3);">Doanh thu theo tháng</h3>
-        <div class="chart-container" style="height:300px;">
-          <canvas id="revenue-bar-chart"></canvas>
-        </div>
       </div>
     `;
   }
@@ -235,8 +246,11 @@ ASMS.Pages.Finance = (() => {
             ${allCategories.map(c => `<option value="${c}" ${expenseFilters.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
           </select>
         </div>
-        <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2);">
+        <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2); flex-wrap:wrap;">
           <button class="btn btn--primary btn--sm" id="btn-add-expense"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo chi phí</button>
+          <button class="btn btn--secondary btn--sm" id="btn-exp-template" style="border-color:var(--color-success);color:var(--color-success);" title="Tải file Excel mẫu"><i data-lucide="file-down" style="width:14px;height:14px"></i> Tải mẫu</button>
+          <button class="btn btn--secondary btn--sm" id="btn-exp-import" title="Nhập chi phí hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
+          <input type="file" id="exp-import-file" accept=".xlsx,.xls" style="display:none">
           <button class="btn btn--secondary btn--sm" id="btn-export-expenses"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
         </div>
       </div>
@@ -274,7 +288,9 @@ ASMS.Pages.Finance = (() => {
         </table>
       </div>
 
-      <div class="card">
+      ${renderExpenseStructureCard()}
+
+      <div class="card" style="margin-bottom:var(--space-4);">
         <h3 style="margin-bottom:var(--space-3);">Chi phí theo danh mục</h3>
         <div class="chart-container" style="height:300px; max-width:400px; margin:0 auto;">
           <canvas id="expense-doughnut-chart"></canvas>
@@ -321,7 +337,10 @@ ASMS.Pages.Finance = (() => {
         <div class="chart-container" style="height:320px;">
           <canvas id="summary-line-chart"></canvas>
         </div>
+        ${renderSummaryMonthlyTable()}
       </div>
+
+      ${renderPnLCard()}
 
       <div class="card">
         <h3 style="margin-bottom:var(--space-3);">Lợi nhuận theo khách hàng</h3>
@@ -378,6 +397,331 @@ ASMS.Pages.Finance = (() => {
     }
 
     return results.sort((a, b) => b.revenue - a.revenue);
+  }
+
+  // ─── AGGREGATIONS cho báo cáo mở rộng ────────────────
+  function getYear() { return new Date().getFullYear(); }
+  function currentMonthIdx() { return new Date().getMonth(); }
+
+  function revenueComposition(by) {
+    const invoices = ASMS.Store.getAll('invoices');
+    const map = {};
+    invoices.forEach(i => {
+      const key = by === 'customer' ? (i.customerId || '—') : (i.category || 'Khác');
+      const label = by === 'customer' ? getCustomerName(i.customerId) : (i.category || 'Khác');
+      if (!map[key]) map[key] = { key, label, amount: 0, count: 0 };
+      map[key].amount += i.amount || 0;
+      map[key].count++;
+    });
+    const total = Object.values(map).reduce((s, x) => s + x.amount, 0);
+    const rows = Object.values(map).map(x => ({ ...x, pct: total > 0 ? x.amount / total * 100 : 0 })).sort((a, b) => b.amount - a.amount);
+    return { rows, total };
+  }
+
+  function expenseComposition() {
+    const expenses = ASMS.Store.getAll('expenses');
+    const map = {};
+    expenses.forEach(e => {
+      const c = e.category || 'Khác';
+      if (!map[c]) map[c] = { category: c, amount: 0, count: 0 };
+      map[c].amount += e.amount || 0;
+      map[c].count++;
+    });
+    const total = Object.values(map).reduce((s, x) => s + x.amount, 0);
+    const rows = Object.values(map).map(x => ({ ...x, pct: total > 0 ? x.amount / total * 100 : 0 })).sort((a, b) => b.amount - a.amount);
+    return { rows, total };
+  }
+
+  function monthlyPnL() {
+    const year = getYear();
+    const upTo = currentMonthIdx();
+    const invoices = ASMS.Store.getAll('invoices');
+    const expenses = ASMS.Store.getAll('expenses');
+    const months = []; for (let m = 0; m <= upTo; m++) months.push(m);
+    const rev = Array(12).fill(0);
+    invoices.forEach(i => { const d = new Date(i.issueDate); if (d.getFullYear() === year) rev[d.getMonth()] += i.amount || 0; });
+    const cats = [...new Set(expenses.map(e => e.category || 'Khác'))];
+    const expCat = {}; cats.forEach(c => expCat[c] = Array(12).fill(0));
+    const expTotal = Array(12).fill(0);
+    expenses.forEach(e => { const d = new Date(e.date); if (d.getFullYear() === year) { const c = e.category || 'Khác'; expCat[c][d.getMonth()] += e.amount || 0; expTotal[d.getMonth()] += e.amount || 0; } });
+    const profit = rev.map((r, m) => r - expTotal[m]);
+    return { year, months, rev, cats, expCat, expTotal, profit };
+  }
+
+  function financialPosition() {
+    const invoices = ASMS.Store.getAll('invoices');
+    const expenses = ASMS.Store.getAll('expenses');
+    const issued = invoices.reduce((s, i) => s + (i.amount || 0), 0);
+    const collected = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + (i.amount || 0), 0);
+    const receivable = issued - collected;
+    const totalExpense = expenses.reduce((s, e) => s + (e.amount || 0), 0);
+    const profitAccrual = issued - totalExpense;
+    const cash = Math.max(0, collected - totalExpense);
+    const totalAssets = cash + receivable;
+    const liabilities = 0;
+    const equity = totalAssets - liabilities;
+    const collectionRate = issued > 0 ? collected / issued * 100 : 0;
+    const byCust = {};
+    invoices.filter(i => i.status !== 'paid').forEach(i => {
+      const k = i.customerId || '—';
+      if (!byCust[k]) byCust[k] = { customerId: k, name: getCustomerName(i.customerId), amount: 0 };
+      byCust[k].amount += i.amount || 0;
+    });
+    const receivablesByCustomer = Object.values(byCust).sort((a, b) => b.amount - a.amount);
+    return { issued, collected, receivable, totalExpense, profitAccrual, cash, totalAssets, liabilities, equity, collectionRate, receivablesByCustomer };
+  }
+
+  function summaryMonthlySeries() {
+    const year = getYear();
+    const invoices = ASMS.Store.getAll('invoices');
+    const expenses = ASMS.Store.getAll('expenses');
+    const rev = Array(12).fill(0), exp = Array(12).fill(0);
+    invoices.forEach(i => { const d = new Date(i.issueDate); if (d.getFullYear() === year && i.status === 'paid') rev[d.getMonth()] += i.amount || 0; });
+    expenses.forEach(e => { const d = new Date(e.date); if (d.getFullYear() === year) exp[d.getMonth()] += e.amount || 0; });
+    const profit = rev.map((r, m) => r - exp[m]);
+    return { year, rev, exp, profit };
+  }
+
+  // ─── RENDER báo cáo mở rộng ──────────────────────────
+  function renderRevenueStructureCard() {
+    const byCat = revenueComposition('category');
+    const byCust = revenueComposition('customer');
+    const tbl = (title, comp, firstCol) => `
+      <div style="flex:1;min-width:280px;">
+        <h4 style="margin:0 0 8px;font-size:0.9rem;">${title}</h4>
+        <table class="data-table" style="font-size:0.82rem;">
+          <thead><tr><th>${firstCol}</th><th style="text-align:right;">Doanh thu</th><th style="text-align:right;">%</th></tr></thead>
+          <tbody>${comp.rows.map(r => `<tr><td>${escapeHtml(r.label)}</td><td style="text-align:right;">${formatCurrency(r.amount)}</td><td style="text-align:right;"><span style="background:var(--color-accent-bg);color:var(--color-accent);padding:2px 6px;border-radius:8px;font-weight:600;">${r.pct.toFixed(1)}%</span></td></tr>`).join('')}</tbody>
+          <tfoot><tr style="font-weight:700;"><td>Tổng</td><td style="text-align:right;">${formatCurrency(comp.total)}</td><td style="text-align:right;">100%</td></tr></tfoot>
+        </table>
+      </div>`;
+    return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Cơ cấu doanh thu</h3>
+          <button class="btn btn--secondary btn--sm" id="btn-export-rev-structure"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+        <div style="display:flex;gap:20px;flex-wrap:wrap;">
+          ${tbl('Theo loại dịch vụ', byCat, 'Loại dịch vụ')}
+          ${tbl('Theo khách hàng', byCust, 'Khách hàng')}
+        </div>
+        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:8px;">Tính trên doanh thu phát hành (tất cả hóa đơn).</p>
+      </div>`;
+  }
+
+  function renderExpenseStructureCard() {
+    const comp = expenseComposition();
+    return `
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Cơ cấu chi phí (bảng kê)</h3>
+          <button class="btn btn--secondary btn--sm" id="btn-export-exp-structure"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+        <table class="data-table" style="font-size:0.85rem;">
+          <thead><tr><th>Danh mục</th><th style="text-align:right;">Số khoản</th><th style="text-align:right;">Số tiền</th><th style="text-align:right;">Tỷ trọng %</th></tr></thead>
+          <tbody>${comp.rows.map(r => `<tr><td>${escapeHtml(r.category)}</td><td style="text-align:right;">${r.count}</td><td style="text-align:right;">${formatCurrency(r.amount)}</td><td style="text-align:right;"><span style="background:var(--color-accent-bg);color:var(--color-accent);padding:2px 6px;border-radius:8px;font-weight:600;">${r.pct.toFixed(1)}%</span></td></tr>`).join('')}</tbody>
+          <tfoot><tr style="font-weight:700;"><td>Tổng cộng</td><td style="text-align:right;">${comp.rows.reduce((s, r) => s + r.count, 0)}</td><td style="text-align:right;">${formatCurrency(comp.total)}</td><td style="text-align:right;">100%</td></tr></tfoot>
+        </table>
+      </div>`;
+  }
+
+  function renderPnLCard() {
+    const d = monthlyPnL();
+    const cum = arr => d.months.reduce((s, m) => s + arr[m], 0);
+    const revCum = cum(d.rev);
+    const monthCols = d.months.map(m => `<th style="text-align:right;white-space:nowrap;">T${m + 1}</th>`).join('');
+    const cellRow = arr => d.months.map(m => `<td style="text-align:right;white-space:nowrap;">${formatCurrency(arr[m])}</td>`).join('');
+    const pct = v => revCum > 0 ? (v / revCum * 100).toFixed(1) + '%' : '—';
+    const expRows = d.cats.map(c => { const cu = cum(d.expCat[c]); return `<tr><td style="padding-left:24px;color:var(--color-text-secondary);">${escapeHtml(c)}</td>${cellRow(d.expCat[c])}<td style="text-align:right;">${formatCurrency(cu)}</td><td style="text-align:right;color:var(--color-text-secondary);">${pct(cu)}</td></tr>`; }).join('');
+    const expTotalCum = cum(d.expTotal);
+    const profitCum = cum(d.profit);
+    return `
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Báo cáo Kết quả Kinh doanh ${d.year} — theo tháng &amp; lũy kế</h3>
+          <button class="btn btn--secondary btn--sm" id="btn-export-pnl"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="font-size:0.82rem;">
+            <thead><tr><th style="text-align:left;min-width:150px;">Chỉ tiêu</th>${monthCols}<th style="text-align:right;">Lũy kế</th><th style="text-align:right;">%</th></tr></thead>
+            <tbody>
+              <tr style="font-weight:700;background:var(--color-bg-tertiary);"><td>Doanh thu</td>${cellRow(d.rev)}<td style="text-align:right;">${formatCurrency(revCum)}</td><td style="text-align:right;">100%</td></tr>
+              ${expRows}
+              <tr style="font-weight:600;border-top:1px solid var(--color-border);"><td>Tổng chi phí</td>${cellRow(d.expTotal)}<td style="text-align:right;">${formatCurrency(expTotalCum)}</td><td style="text-align:right;">${pct(expTotalCum)}</td></tr>
+              <tr style="font-weight:700;border-top:2px solid var(--color-border);"><td>Lợi nhuận</td>${d.months.map(m => `<td style="text-align:right;${d.profit[m] >= 0 ? 'color:var(--color-success)' : 'color:var(--color-danger)'}">${formatCurrency(d.profit[m])}</td>`).join('')}<td style="text-align:right;${profitCum >= 0 ? 'color:var(--color-success)' : 'color:var(--color-danger)'}">${formatCurrency(profitCum)}</td><td style="text-align:right;">${pct(profitCum)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:8px;">Doanh thu ghi nhận theo ngày phát hành hóa đơn (cơ sở dồn tích). Cột % = tỷ trọng trên doanh thu lũy kế.</p>
+      </div>`;
+  }
+
+  function renderSummaryMonthlyTable() {
+    const s = summaryMonthlySeries();
+    const cols = Array.from({ length: 12 }, (_, i) => `<th style="text-align:right;white-space:nowrap;">T${i + 1}</th>`).join('');
+    const sum = a => a.reduce((x, y) => x + y, 0);
+    const cells = (arr, colorize) => arr.map(v => `<td style="text-align:right;white-space:nowrap;${colorize ? (v >= 0 ? 'color:var(--color-success)' : 'color:var(--color-danger)') : ''}">${formatCurrency(v)}</td>`).join('');
+    return `
+      <div style="overflow-x:auto;margin-top:18px;">
+        <table class="data-table" style="font-size:0.8rem;">
+          <thead><tr><th style="text-align:left;min-width:140px;">Chỉ tiêu</th>${cols}<th style="text-align:right;">Cả năm</th></tr></thead>
+          <tbody>
+            <tr style="font-weight:600;"><td>Doanh thu (đã thu)</td>${cells(s.rev)}<td style="text-align:right;font-weight:700;">${formatCurrency(sum(s.rev))}</td></tr>
+            <tr><td>Chi phí</td>${cells(s.exp)}<td style="text-align:right;font-weight:700;">${formatCurrency(sum(s.exp))}</td></tr>
+            <tr style="font-weight:700;border-top:1px solid var(--color-border);"><td>Lợi nhuận</td>${cells(s.profit, true)}<td style="text-align:right;${sum(s.profit) >= 0 ? 'color:var(--color-success)' : 'color:var(--color-danger)'}">${formatCurrency(sum(s.profit))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:6px;">Doanh thu theo số tiền đã thu — khớp với biểu đồ phía trên. (Bảng KQKD bên dưới dùng doanh thu phát hành.)</p>`;
+  }
+
+  function renderPositionTab() {
+    const p = financialPosition();
+    const card = (cls, icon, val, label) => `<div class="stat-card ${cls}"><div class="stat-card__icon"><i data-lucide="${icon}"></i></div><div class="stat-card__value">${val}</div><div class="stat-card__label">${label}</div></div>`;
+    const recRows = p.receivablesByCustomer.map(r => `<tr><td>${escapeHtml(r.name)}</td><td style="text-align:right;">${formatCurrency(r.amount)}</td><td style="text-align:right;color:var(--color-text-secondary);">${p.receivable > 0 ? (r.amount / p.receivable * 100).toFixed(1) : '0'}%</td></tr>`).join('');
+    return `
+      <div class="finance-summary" style="margin-bottom:var(--space-4);">
+        ${card('stat-card--info', 'file-text', formatCurrency(p.issued), 'Doanh thu phát hành')}
+        ${card('stat-card--success', 'banknote', formatCurrency(p.collected), 'Đã thu')}
+        ${card('stat-card--warning', 'clock', formatCurrency(p.receivable), 'Phải thu (chưa thu)')}
+        ${card('stat-card--info', 'percent', p.collectionRate.toFixed(1) + '%', 'Tỷ lệ thu hồi')}
+      </div>
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Báo cáo Tình hình Tài chính (rút gọn)</h3>
+          <button class="btn btn--secondary btn--sm" id="btn-export-position"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <table class="data-table"><thead><tr><th>TÀI SẢN</th><th style="text-align:right;">Giá trị</th></tr></thead>
+            <tbody>
+              <tr><td>Tiền &amp; tương đương (ước tính)</td><td style="text-align:right;">${formatCurrency(p.cash)}</td></tr>
+              <tr><td>Phải thu khách hàng</td><td style="text-align:right;">${formatCurrency(p.receivable)}</td></tr>
+            </tbody>
+            <tfoot><tr style="font-weight:700;"><td>TỔNG TÀI SẢN</td><td style="text-align:right;">${formatCurrency(p.totalAssets)}</td></tr></tfoot>
+          </table>
+          <table class="data-table"><thead><tr><th>NGUỒN VỐN</th><th style="text-align:right;">Giá trị</th></tr></thead>
+            <tbody>
+              <tr><td>Nợ phải trả</td><td style="text-align:right;">${formatCurrency(p.liabilities)}</td></tr>
+              <tr><td>Vốn chủ / LN lũy kế (ước tính)</td><td style="text-align:right;">${formatCurrency(p.equity)}</td></tr>
+            </tbody>
+            <tfoot><tr style="font-weight:700;"><td>TỔNG NGUỒN VỐN</td><td style="text-align:right;">${formatCurrency(p.liabilities + p.equity)}</td></tr></tfoot>
+          </table>
+        </div>
+        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:10px;">⚠ Báo cáo rút gọn ước tính từ dữ liệu hóa đơn &amp; chi phí (chưa có sổ cái đầy đủ). Tiền ≈ Đã thu − Tổng chi phí; Vốn chủ = Tổng tài sản − Nợ phải trả.</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:var(--space-3);">Công nợ phải thu theo khách hàng</h3>
+        <table class="data-table">
+          <thead><tr><th>Khách hàng</th><th style="text-align:right;">Phải thu</th><th style="text-align:right;">Tỷ trọng</th></tr></thead>
+          <tbody>${recRows || `<tr><td colspan="3" style="text-align:center;padding:var(--space-6);color:var(--color-text-secondary);">Không có công nợ phải thu</td></tr>`}</tbody>
+          <tfoot><tr style="font-weight:700;"><td>Tổng</td><td style="text-align:right;">${formatCurrency(p.receivable)}</td><td style="text-align:right;">100%</td></tr></tfoot>
+        </table>
+      </div>`;
+  }
+
+  // ─── IMPORT EXCEL (mẫu do phần mềm thiết kế) ─────────
+  function parseNum(v) { if (typeof v === 'number') return v; if (v == null) return 0; return parseFloat(String(v).replace(/[^\d-]/g, '')) || 0; }
+  function parseDateCell(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400000)); return isNaN(d) ? null : d.toISOString().split('T')[0]; }
+    const s = String(v).trim();
+    let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+    m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/); if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+    const d = new Date(s); return isNaN(d) ? null : d.toISOString().split('T')[0];
+  }
+  function pick(row, keys) { for (const k of keys) { if (row[k] != null && row[k] !== '') return row[k]; } return ''; }
+  function resolveCustomer(val) {
+    if (!val) return null;
+    const s = String(val).trim().toLowerCase();
+    return ASMS.Store.getAll('customers').find(c => (c.id || '').toLowerCase() === s || (c.name || '').toLowerCase() === s || (c.companyName || '').toLowerCase() === s || (c.shortName || '').toLowerCase() === s) || null;
+  }
+  const INV_STATUS_MAP = { 'đã thanh toán': 'paid', 'da thanh toan': 'paid', 'paid': 'paid', 'chờ thanh toán': 'pending', 'cho thanh toan': 'pending', 'pending': 'pending', '': 'pending', 'quá hạn': 'overdue', 'qua han': 'overdue', 'overdue': 'overdue', 'thanh toán 1 phần': 'partial', 'partial': 'partial' };
+
+  function downloadInvoiceTemplate() {
+    const sampleCust = (ASMS.Store.getAll('customers')[0] || {}).name || 'Công ty TNHH ABC';
+    const sample = [
+      { kh: sampleCust, mt: 'Phí dịch vụ kế toán T6/2026', st: 8000000, dm: 'Dịch vụ kế toán', tt: 'Chờ thanh toán', nph: '2026-06-30', htt: '2026-07-15', ntt: '' },
+      { kh: sampleCust, mt: 'Phí tư vấn thuế', st: 5000000, dm: 'Tư vấn thuế', tt: 'Đã thanh toán', nph: '2026-06-10', htt: '2026-06-20', ntt: '2026-06-18' }
+    ];
+    exportToExcel(sample, [
+      { label: 'Khách hàng', key: 'kh' }, { label: 'Mô tả', key: 'mt' }, { label: 'Số tiền', key: 'st' }, { label: 'Danh mục', key: 'dm' },
+      { label: 'Trạng thái', key: 'tt' }, { label: 'Ngày phát hành', key: 'nph' }, { label: 'Hạn thanh toán', key: 'htt' }, { label: 'Ngày thanh toán', key: 'ntt' }
+    ], 'Mau_NhapDoanhThu');
+  }
+
+  function downloadExpenseTemplate() {
+    const sample = [
+      { mt: 'Thuê văn phòng T6/2026', st: 15000000, dm: 'Văn phòng', ng: '2026-06-01' },
+      { mt: 'Phí phần mềm kế toán', st: 3000000, dm: 'Phần mềm', ng: '2026-06-01' }
+    ];
+    exportToExcel(sample, [{ label: 'Mô tả', key: 'mt' }, { label: 'Số tiền', key: 'st' }, { label: 'Danh mục', key: 'dm' }, { label: 'Ngày', key: 'ng' }], 'Mau_NhapChiPhi');
+  }
+
+  function importInvoiceRows(rows) {
+    let ok = 0, fail = 0; const errors = [];
+    rows.forEach((row, idx) => {
+      const ln = idx + 2;
+      const cust = resolveCustomer(pick(row, ['Khách hàng', 'Khach hang', 'Mã KH', 'Customer']));
+      const amount = parseNum(pick(row, ['Số tiền', 'So tien', 'Amount']));
+      if (!cust) { fail++; errors.push(`Dòng ${ln}: không tìm thấy khách hàng "${pick(row, ['Khách hàng', 'Khach hang', 'Mã KH'])}"`); return; }
+      if (!amount || amount <= 0) { fail++; errors.push(`Dòng ${ln}: số tiền không hợp lệ`); return; }
+      const category = String(pick(row, ['Danh mục', 'Danh muc', 'Category'])).trim() || 'Dịch vụ kế toán';
+      const status = INV_STATUS_MAP[String(pick(row, ['Trạng thái', 'Trang thai', 'Status'])).trim().toLowerCase()] || 'pending';
+      const issueDate = parseDateCell(pick(row, ['Ngày phát hành', 'Ngay phat hanh'])) || new Date().toISOString().split('T')[0];
+      const dueDate = parseDateCell(pick(row, ['Hạn thanh toán', 'Han thanh toan'])) || '';
+      let paidDate = parseDateCell(pick(row, ['Ngày thanh toán', 'Ngay thanh toan']));
+      if (!paidDate && status === 'paid') paidDate = issueDate;
+      const description = String(pick(row, ['Mô tả', 'Mo ta', 'Description'])).trim() || category;
+      ASMS.Store.add('invoices', { customerId: cust.id, description, amount, category, status, issueDate, dueDate, paidDate: paidDate || null });
+      ok++;
+    });
+    if (ok) ASMS.ActivityLog.log('Nhập hóa đơn từ Excel', 'finance', `Nhập ${ok} hóa đơn từ Excel`);
+    return { ok, fail, errors };
+  }
+
+  function importExpenseRows(rows) {
+    let ok = 0, fail = 0; const errors = [];
+    rows.forEach((row, idx) => {
+      const ln = idx + 2;
+      const amount = parseNum(pick(row, ['Số tiền', 'So tien', 'Amount']));
+      if (!amount || amount <= 0) { fail++; errors.push(`Dòng ${ln}: số tiền không hợp lệ`); return; }
+      const description = String(pick(row, ['Mô tả', 'Mo ta', 'Description'])).trim() || 'Chi phí';
+      const category = String(pick(row, ['Danh mục', 'Danh muc', 'Category'])).trim() || 'Khác';
+      const date = parseDateCell(pick(row, ['Ngày', 'Ngay', 'Date'])) || new Date().toISOString().split('T')[0];
+      ASMS.Store.add('expenses', { description, amount, category, date });
+      ok++;
+    });
+    if (ok) ASMS.ActivityLog.log('Nhập chi phí từ Excel', 'finance', `Nhập ${ok} chi phí từ Excel`);
+    return { ok, fail, errors };
+  }
+
+  function reportImport(res, label) {
+    if (res.ok) showNotification(`Đã nhập ${res.ok} ${label}${res.fail ? ` · ${res.fail} dòng lỗi` : ''}`, res.fail ? 'warning' : 'success');
+    else showNotification(`Không nhập được dòng nào${res.fail ? ` (${res.fail} dòng lỗi)` : ''}`, 'error');
+    if (res.errors.length) {
+      createModal({
+        title: '<i data-lucide="alert-triangle" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Chi tiết dòng lỗi',
+        size: 'lg', saveText: 'Đóng',
+        content: `<div style="max-height:340px;overflow:auto;font-size:0.82rem;">${res.errors.map(e => `<div style="padding:5px 0;border-bottom:1px solid var(--color-border);">⚠ ${escapeHtml(e)}</div>`).join('')}</div>`,
+        onSave: (ov, hide) => hide()
+      }).show();
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+
+  let _importBusy = false;
+  async function handleImport(file, type) {
+    if (!file) return;
+    if (_importBusy) return;
+    _importBusy = true;
+    try {
+      const rows = await ASMS.Utils.importFromExcel(file);
+      if (!rows || rows.length === 0) { showNotification('File Excel trống hoặc sai định dạng', 'warning'); return; }
+      const res = type === 'invoice' ? importInvoiceRows(rows) : importExpenseRows(rows);
+      reportImport(res, type === 'invoice' ? 'hóa đơn' : 'chi phí');
+      refreshCurrentTab();
+    } catch (err) { showNotification(String(err), 'error'); }
+    finally { _importBusy = false; }
   }
 
   // ─── CHARTS ──────────────────────────────────────────
@@ -528,30 +872,7 @@ ASMS.Pages.Finance = (() => {
     if (!canvas) return;
     if (charts.summaryLine) { charts.summaryLine.destroy(); charts.summaryLine = null; }
 
-    const invoices = ASMS.Store.getAll('invoices');
-    const expenses = ASMS.Store.getAll('expenses');
-    const now = new Date();
-    const year = now.getFullYear();
-    const monthlyRev = Array(12).fill(0);
-    const monthlyExp = Array(12).fill(0);
-    const monthlyProfit = Array(12).fill(0);
-
-    invoices.forEach(inv => {
-      const d = new Date(inv.issueDate);
-      if (d.getFullYear() === year && inv.status === 'paid') {
-        monthlyRev[d.getMonth()] += inv.amount || 0;
-      }
-    });
-    expenses.forEach(e => {
-      const d = new Date(e.date);
-      if (d.getFullYear() === year) {
-        monthlyExp[d.getMonth()] += e.amount || 0;
-      }
-    });
-    for (let i = 0; i < 12; i++) {
-      monthlyProfit[i] = monthlyRev[i] - monthlyExp[i];
-    }
-
+    const { rev: monthlyRev, exp: monthlyExp, profit: monthlyProfit } = summaryMonthlySeries();
     const labels = Array.from({ length: 12 }, (_, i) => getMonthLabel(i));
     const style = getComputedStyle(document.documentElement);
 
@@ -808,6 +1129,9 @@ ASMS.Pages.Finance = (() => {
       document.getElementById('tab-summary').innerHTML = renderSummaryTab();
       bindSummaryEvents();
       renderSummaryChart();
+    } else if (currentTab === 'position') {
+      document.getElementById('tab-position').innerHTML = renderPositionTab();
+      bindPositionEvents();
     }
     if (window.lucide) lucide.createIcons();
   }
@@ -821,6 +1145,19 @@ ASMS.Pages.Finance = (() => {
 
     // Add invoice
     document.getElementById('btn-add-invoice')?.addEventListener('click', () => showInvoiceModal(null));
+
+    // Excel template + import + export cơ cấu
+    document.getElementById('btn-inv-template')?.addEventListener('click', downloadInvoiceTemplate);
+    document.getElementById('btn-inv-import')?.addEventListener('click', () => document.getElementById('inv-import-file')?.click());
+    document.getElementById('inv-import-file')?.addEventListener('change', async (e) => { await handleImport(e.target.files[0], 'invoice'); e.target.value = ''; });
+    document.getElementById('btn-export-rev-structure')?.addEventListener('click', () => {
+      const byCat = revenueComposition('category'), byCust = revenueComposition('customer');
+      const data = [
+        ...byCat.rows.map(r => ({ nhom: 'Theo dịch vụ', ten: r.label, amount: r.amount, pct: r.pct.toFixed(1) + '%' })),
+        ...byCust.rows.map(r => ({ nhom: 'Theo khách hàng', ten: r.label, amount: r.amount, pct: r.pct.toFixed(1) + '%' }))
+      ];
+      exportToExcel(data, [{ label: 'Nhóm', key: 'nhom' }, { label: 'Tên', key: 'ten' }, { label: 'Doanh thu', key: 'amount' }, { label: 'Tỷ trọng', key: 'pct' }], 'CoCau_DoanhThu');
+    });
 
     // Export
     document.getElementById('btn-export-invoices')?.addEventListener('click', () => {
@@ -873,6 +1210,15 @@ ASMS.Pages.Finance = (() => {
 
     document.getElementById('btn-add-expense')?.addEventListener('click', () => showExpenseModal(null));
 
+    // Excel template + import + export cơ cấu
+    document.getElementById('btn-exp-template')?.addEventListener('click', downloadExpenseTemplate);
+    document.getElementById('btn-exp-import')?.addEventListener('click', () => document.getElementById('exp-import-file')?.click());
+    document.getElementById('exp-import-file')?.addEventListener('change', async (e) => { await handleImport(e.target.files[0], 'expense'); e.target.value = ''; });
+    document.getElementById('btn-export-exp-structure')?.addEventListener('click', () => {
+      const comp = expenseComposition();
+      exportToExcel(comp.rows, [{ label: 'Danh mục', key: 'category' }, { label: 'Số khoản', key: 'count' }, { label: 'Số tiền', key: 'amount' }, { label: 'Tỷ trọng', value: r => r.pct.toFixed(1) + '%' }], 'CoCau_ChiPhi');
+    });
+
     document.getElementById('btn-export-expenses')?.addEventListener('click', () => {
       const data = getFilteredExpenses();
       exportToExcel(data, [
@@ -916,6 +1262,20 @@ ASMS.Pages.Finance = (() => {
   function bindSummaryEvents() {
     document.getElementById('sum-filter-customer')?.addEventListener('change', e => { summaryFilters.customer = e.target.value; refreshCurrentTab(); });
 
+    // Export KQKD theo tháng
+    document.getElementById('btn-export-pnl')?.addEventListener('click', () => {
+      const d = monthlyPnL();
+      const cum = arr => d.months.reduce((s, m) => s + arr[m], 0);
+      const revCum = cum(d.rev);
+      const pct = v => revCum > 0 ? (v / revCum * 100).toFixed(1) + '%' : '—';
+      const mkRow = (ct, arr, isRev) => { const row = { ct }; d.months.forEach(m => row['m' + m] = arr[m]); row.luyke = cum(arr); row.pct = isRev ? '100%' : pct(cum(arr)); return row; };
+      const rows = [mkRow('Doanh thu', d.rev, true)];
+      d.cats.forEach(c => rows.push(mkRow('  ' + c, d.expCat[c])));
+      rows.push(mkRow('Tổng chi phí', d.expTotal));
+      rows.push(mkRow('Lợi nhuận', d.profit));
+      exportToExcel(rows, [{ label: 'Chỉ tiêu', key: 'ct' }, ...d.months.map(m => ({ label: 'T' + (m + 1), key: 'm' + m })), { label: 'Lũy kế', key: 'luyke' }, { label: '%', key: 'pct' }], `KQKD_${d.year}`);
+    });
+
     document.getElementById('btn-export-summary')?.addEventListener('click', () => {
       const data = getProfitByCustomer();
       exportToExcel(data, [
@@ -925,6 +1285,14 @@ ASMS.Pages.Finance = (() => {
         { label: 'Lợi nhuận', key: 'profit' },
         { label: 'Tỷ suất LN%', value: r => r.margin.toFixed(1) + '%' }
       ], 'TongHop_LoiNhuan');
+    });
+  }
+
+  function bindPositionEvents() {
+    document.getElementById('btn-export-position')?.addEventListener('click', () => {
+      const p = financialPosition();
+      const data = p.receivablesByCustomer.map(r => ({ name: r.name, amount: r.amount, pct: (p.receivable > 0 ? (r.amount / p.receivable * 100).toFixed(1) : '0') + '%' }));
+      exportToExcel(data, [{ label: 'Khách hàng', key: 'name' }, { label: 'Phải thu', key: 'amount' }, { label: 'Tỷ trọng', key: 'pct' }], 'TinhHinhTaiChinh_CongNo');
     });
   }
 
@@ -953,6 +1321,8 @@ ASMS.Pages.Finance = (() => {
         } else if (tab === 'summary') {
           bindSummaryEvents();
           renderSummaryChart();
+        } else if (tab === 'position') {
+          bindPositionEvents();
         }
 
         if (window.lucide) lucide.createIcons();

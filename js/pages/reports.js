@@ -948,6 +948,11 @@ ASMS.Pages.Reports = {
     }).sort((a,b) => b.revenue - a.revenue || b.fee - a.fee).slice(0,8);
 
     // ── Doanh thu theo dự án ──────────────────────────────────
+    // Lấy phân bổ lương mới nhất (ưu tiên chính thức, fallback dự kiến)
+    const _allAllocs = ASMS.Store.getAll('projectCostAllocations')
+      .sort((a, b) => (b.year*100+b.month) - (a.year*100+a.month));
+    const _latestAlloc = _allAllocs[0] || null;
+
     const projRevenue = allProjects.map(p => {
       const cust = allCustomers.find(c => c.id === p.customerId);
       const projInv = invoices.filter(i => i.customerId === p.customerId && i.status === 'paid');
@@ -956,7 +961,12 @@ ASMS.Pages.Reports = {
         return pt.length > 0 ? Math.round(pt.reduce((s,t)=>s+(t.progress||0),0)/pt.length) : 0;
       })();
       const isOverdue = p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now;
-      return { ...p, custName: cust?.name||'—', revenue: projInv.reduce((s,i)=>s+(i.amount||0),0), progress, isOverdue };
+      const revenue   = projInv.reduce((s,i)=>s+(i.amount||0),0);
+      const allocEntry = _latestAlloc?.allocations?.find(a => a.projectId === p.id);
+      const laborCost  = allocEntry?.amount || 0;
+      const profit     = revenue - laborCost;
+      const margin     = revenue > 0 ? Math.round(profit / revenue * 100) : null;
+      return { ...p, custName: cust?.name||'—', revenue, progress, isOverdue, laborCost, profit, margin };
     }).sort((a,b) => b.revenue - a.revenue);
 
     // ── Phân bổ loại dịch vụ ──────────────────────────────────
@@ -1041,27 +1051,47 @@ ASMS.Pages.Reports = {
 
           <!-- Bảng dự án -->
           <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
-            <div style="padding:14px 16px;border-bottom:1px solid var(--color-border);font-weight:700;font-size:0.85rem;display:flex;align-items:center;gap:6px;">
-              📁 Tiến độ các dự án
+            <div style="padding:14px 16px;border-bottom:1px solid var(--color-border);font-weight:700;font-size:0.85rem;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <span>📁 Lợi nhuận theo dự án</span>
+              ${_latestAlloc ? `<span style="font-size:0.72rem;font-weight:400;color:var(--color-text-secondary);">Chi phí lương: T${_latestAlloc.month}/${_latestAlloc.year} · ${_latestAlloc.type==='final'?'✅ Chính thức':'🔮 Dự kiến'}</span>` : `<span style="font-size:0.72rem;color:var(--color-text-tertiary);">Chưa có dữ liệu lương — chạy Tính lương &amp; Phân bổ</span>`}
             </div>
-            <div style="overflow-y:auto;max-height:320px;">
+            <div style="overflow-x:auto;overflow-y:auto;max-height:340px;">
               <table style="width:100%;border-collapse:collapse;font-size:0.78rem;">
                 <thead style="position:sticky;top:0;background:var(--color-bg-tertiary);">
                   <tr style="color:var(--color-text-secondary);text-transform:uppercase;font-size:0.7rem;">
                     <th style="padding:8px 12px;text-align:left;">Dự án</th>
+                    <th style="padding:8px 12px;text-align:right;">Doanh thu</th>
+                    <th style="padding:8px 12px;text-align:right;">CP Lương</th>
+                    <th style="padding:8px 12px;text-align:right;">Lợi nhuận</th>
+                    <th style="padding:8px 12px;text-align:center;">Biên LN</th>
                     <th style="padding:8px 12px;">Tiến độ</th>
                     <th style="padding:8px 12px;text-align:center;">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${projRevenue.map(p => {
-                    const progColor = p.progress>=80?'#22c55e':p.progress>=50?'#f59e0b':'#ef4444';
+                    const progColor   = p.progress>=80?'#22c55e':p.progress>=50?'#f59e0b':'#ef4444';
+                    const profitColor = p.laborCost === 0 ? 'var(--color-text-secondary)'
+                                      : p.profit >= 0 ? '#22c55e' : '#ef4444';
+                    const marginBg    = p.margin === null ? 'transparent'
+                                      : p.margin >= 30 ? '#22c55e22' : p.margin >= 0 ? '#f59e0b22' : '#ef444422';
+                    const marginColor = p.margin === null ? 'var(--color-text-tertiary)'
+                                      : p.margin >= 30 ? '#22c55e' : p.margin >= 0 ? '#f59e0b' : '#ef4444';
                     return `<tr style="border-top:1px solid var(--color-border-light);">
                       <td style="padding:8px 12px;">
-                        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name)}</div>
+                        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name)}</div>
                         <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(p.custName)}</div>
                       </td>
-                      <td style="padding:8px 12px;">
+                      <td style="padding:8px 12px;text-align:right;color:#22c55e;font-weight:600;">${p.revenue > 0 ? fmt(p.revenue)+'đ' : '—'}</td>
+                      <td style="padding:8px 12px;text-align:right;color:#ef4444;">${p.laborCost > 0 ? fmt(p.laborCost)+'đ' : '—'}</td>
+                      <td style="padding:8px 12px;text-align:right;font-weight:700;color:${profitColor};">
+                        ${p.laborCost === 0 ? '—' : (p.profit >= 0 ? '+' : '') + fmt(p.profit) + 'đ'}
+                      </td>
+                      <td style="padding:8px 12px;text-align:center;">
+                        ${p.margin === null ? '<span style="color:var(--color-text-tertiary);">—</span>'
+                          : `<span style="padding:2px 7px;border-radius:8px;font-size:0.68rem;font-weight:700;background:${marginBg};color:${marginColor};">${p.margin}%</span>`}
+                      </td>
+                      <td style="padding:8px 12px;min-width:100px;">
                         <div style="display:flex;align-items:center;gap:6px;">
                           ${pBar(p.progress, progColor)}
                           <span style="font-size:0.72rem;font-weight:700;color:${progColor};min-width:28px;">${p.progress}%</span>

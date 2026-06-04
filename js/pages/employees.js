@@ -6,8 +6,9 @@ window.ASMS = window.ASMS || {};
 ASMS.Pages = ASMS.Pages || {};
 
 ASMS.Pages.Employees = {
-  _viewMode: 'card', // 'card' or 'table'
-  _currentTab: 'employees', // 'employees' or 'payroll'
+  _currentTab: 'employees',
+  _sortCol:    'fullName',
+  _sortDir:    'asc',
 
   render() {
     return `
@@ -27,13 +28,13 @@ ASMS.Pages.Employees = {
       </div>
 
       <div class="page-content">
-        <!-- Stat Cards -->
-        <div class="stats-grid stats-grid--4" id="emp-stats"></div>
-
         <!-- Tabs -->
-        <div class="tabs" style="margin-top: 24px;">
+        <div class="tabs">
           <button class="tab-btn tab-btn--active" data-tab="employees">
             <i data-lucide="users" style="width:16px;height:16px;"></i> Nhân viên
+          </button>
+          <button class="tab-btn" data-tab="timesheet">
+            <i data-lucide="calendar-check" style="width:16px;height:16px;"></i> Bảng công
           </button>
           <button class="tab-btn" data-tab="payroll">
             <i data-lucide="banknote" style="width:16px;height:16px;"></i> Bảng lương
@@ -41,9 +42,8 @@ ASMS.Pages.Employees = {
         </div>
 
         <!-- Employees Tab -->
-        <div class="tab-content" id="tab-employees">
-          <!-- View Toggle + Filter -->
-          <div class="filter-bar" style="margin-top: 16px;">
+        <div class="tab-content active" id="tab-employees">
+          <div class="filter-bar" style="margin-top:16px;">
             <div class="filter-group">
               <div class="search-box">
                 <i data-lucide="search" style="width:16px;height:16px;color:var(--text-muted);"></i>
@@ -58,25 +58,46 @@ ASMS.Pages.Employees = {
                 <option value="resigned">🚫 Ngưng làm việc</option>
                 <option value="pending_activation">⏳ Chờ xác nhận</option>
               </select>
-              <div class="view-toggle">
-                <button class="btn btn--sm btn--icon view-toggle-btn active" data-view="card" title="Xem dạng thẻ">
-                  <i data-lucide="layout-grid" style="width:16px;height:16px;"></i>
+            </div>
+          </div>
+          <div id="emp-table-view" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- Timesheet Tab (Bảng công) -->
+        <div class="tab-content" id="tab-timesheet">
+          <div style="margin-top:16px;">
+            <div class="filter-bar" style="align-items:flex-end;flex-wrap:wrap;gap:12px;">
+              <div class="filter-group">
+                <select class="form-select" id="ts-month">
+                  ${Array.from({length:12}, (_,i)=>`<option value="${i+1}" ${i+1===5?'selected':''}>Tháng ${i+1}</option>`).join('')}
+                </select>
+                <select class="form-select" id="ts-year">
+                  <option value="2025">2025</option>
+                  <option value="2026" selected>2026</option>
+                </select>
+              </div>
+              <div class="filter-group" style="display:flex;align-items:center;gap:8px;">
+                <label class="form-label" style="margin:0;white-space:nowrap;">Ngày công chuẩn</label>
+                <input type="number" class="form-input" id="ts-standard-days" value="26" min="1" max="31" step="1" style="width:90px;">
+              </div>
+              <div class="filter-group" style="margin-left:auto;display:flex;gap:8px;">
+                <button class="btn btn--secondary btn--sm" id="ts-load-btn">
+                  <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Tải bảng công
                 </button>
-                <button class="btn btn--sm btn--icon view-toggle-btn" data-view="table" title="Xem dạng bảng">
-                  <i data-lucide="list" style="width:16px;height:16px;"></i>
+                <button class="btn btn--primary btn--sm" id="ts-calc-btn">
+                  <i data-lucide="calculator" style="width:14px;height:14px;"></i> Lưu & Tính lương
                 </button>
               </div>
             </div>
+            <p style="color:var(--text-muted);font-size:0.8rem;margin:8px 0 0;">
+              Nhập số liệu chấm công rồi nhấn <strong>"Lưu &amp; Tính lương"</strong> để xem bảng lương. Ngày nghỉ không lương sẽ tự trừ vào ngày công thực tế.
+            </p>
+            <div class="table-container" style="margin-top:12px;" id="ts-table-container"></div>
           </div>
-
-          <!-- Card View -->
-          <div id="emp-card-view" style="margin-top: 16px;"></div>
-          <!-- Table View -->
-          <div id="emp-table-view" style="margin-top: 16px; display:none;"></div>
         </div>
 
         <!-- Payroll Tab -->
-        <div class="tab-content" id="tab-payroll" style="display:none;">
+        <div class="tab-content" id="tab-payroll">
           <div style="margin-top:16px;">
             <div class="filter-bar">
               <div class="filter-group">
@@ -104,7 +125,7 @@ ASMS.Pages.Employees = {
               </div>
             </div>
             <div class="table-container" style="margin-top:16px;" id="payroll-table-container">
-              <p style="text-align:center;color:var(--text-muted);padding:40px;">Nhấn "Tải bảng lương" để xem bảng lương</p>
+              <p style="text-align:center;color:var(--text-muted);padding:40px;">Nhấn "Tải bảng lương" để xem</p>
             </div>
           </div>
         </div>
@@ -113,52 +134,38 @@ ASMS.Pages.Employees = {
   },
 
   init() {
-    this._renderStats();
-    this._renderEmployeeCards();
     this._renderEmployeeTable();
 
-    // Search
     document.getElementById('emp-search')?.addEventListener('input', ASMS.Utils.debounce(() => {
-      this._renderEmployeeCards();
       this._renderEmployeeTable();
-    }, 300));
+    }, 250));
 
-    // Status filter
     document.getElementById('emp-status-filter')?.addEventListener('change', () => {
-      this._renderEmployeeCards();
       this._renderEmployeeTable();
     });
 
-    // View toggle
-    document.querySelectorAll('.view-toggle-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.view-toggle-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        this._viewMode = btn.dataset.view;
-        document.getElementById('emp-card-view').style.display = this._viewMode === 'card' ? '' : 'none';
-        document.getElementById('emp-table-view').style.display = this._viewMode === 'table' ? '' : 'none';
-      });
-    });
-
-    // Tabs
-    document.querySelectorAll('.tab-btn').forEach(tab => {
+    const tabIds = ['employees', 'timesheet', 'payroll'];
+    document.querySelectorAll('[data-tab]').forEach(tab => {
+      if (!tab.classList.contains('tab-btn')) return;
       tab.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('tab-btn--active'));
         tab.classList.add('tab-btn--active');
         this._currentTab = tab.dataset.tab;
-        document.getElementById('tab-employees').style.display = this._currentTab === 'employees' ? '' : 'none';
-        document.getElementById('tab-payroll').style.display = this._currentTab === 'payroll' ? '' : 'none';
+        tabIds.forEach(id => {
+          document.getElementById('tab-' + id)?.classList.toggle('active', this._currentTab === id);
+        });
+        if (this._currentTab === 'timesheet') this._renderTimesheet();
       });
     });
 
-    // Add employee
     document.getElementById('emp-add-btn')?.addEventListener('click', () => this._showEmployeeModal());
-
-    // Export
     document.getElementById('emp-export-btn')?.addEventListener('click', () => this._exportToExcel());
-
-    // Payroll
     document.getElementById('payroll-load-btn')?.addEventListener('click', () => this._loadPayroll());
+    document.getElementById('ts-load-btn')?.addEventListener('click', () => this._renderTimesheet());
+    document.getElementById('ts-calc-btn')?.addEventListener('click', () => this._saveTimesheetAndCalc());
+    document.getElementById('ts-month')?.addEventListener('change', () => this._renderTimesheet());
+    document.getElementById('ts-year')?.addEventListener('change', () => this._renderTimesheet());
+    document.getElementById('ts-standard-days')?.addEventListener('input', () => this._recalcTimesheetRatios());
 
     if (window.lucide) lucide.createIcons();
   },
@@ -176,14 +183,36 @@ ASMS.Pages.Employees = {
       employees = employees.filter(e =>
         e.fullName.toLowerCase().includes(search) ||
         e.email.toLowerCase().includes(search) ||
-        e.id.toLowerCase().includes(search)
+        e.id.toLowerCase().includes(search) ||
+        (e.position || '').toLowerCase().includes(search)
       );
     }
     if (status) {
       employees = employees.filter(e => e.status === status);
     }
 
+    // Apply sort
+    const col = this._sortCol;
+    const dir = this._sortDir === 'asc' ? 1 : -1;
+    employees.sort((a, b) => {
+      let va = a[col] ?? '';
+      let vb = b[col] ?? '';
+      if (col === 'salary' || col === 'startDate') {
+        va = col === 'salary' ? (a.salary || 0) : (a.startDate || '');
+        vb = col === 'salary' ? (b.salary || 0) : (b.startDate || '');
+      }
+      if (typeof va === 'number') return dir * (va - vb);
+      return dir * String(va).localeCompare(String(vb), 'vi');
+    });
+
     return employees;
+  },
+
+  _sortIcon(col) {
+    if (this._sortCol !== col) return '<i data-lucide="chevrons-up-down" style="width:12px;height:12px;opacity:0.35;vertical-align:middle;margin-left:3px;"></i>';
+    return this._sortDir === 'asc'
+      ? '<i data-lucide="chevron-up"   style="width:12px;height:12px;vertical-align:middle;margin-left:3px;color:var(--color-accent);"></i>'
+      : '<i data-lucide="chevron-down" style="width:12px;height:12px;vertical-align:middle;margin-left:3px;color:var(--color-accent);"></i>';
   },
 
   _getEmployeePerformance(empId) {
@@ -220,188 +249,93 @@ ASMS.Pages.Employees = {
     return ASMS.Store.query('users', u => u.employeeId === empId)[0] || null;
   },
 
-  _renderStats() {
-    const employees = ASMS.Store.getAll('employees');
-    const active   = employees.filter(e => e.status === 'active');
-    const pending  = employees.filter(e => e.status === 'pending_activation');
-    const onLeave  = employees.filter(e => e.status === 'on_leave');
-    const totalSalary = active.reduce((sum, e) => sum + (e.salary || 0), 0);
-
-    const container = document.getElementById('emp-stats');
-    if (!container) return;
-
-    container.innerHTML = `
-      <div class="stat-card stat-card--info">
-        <div class="stat-card__icon"><i data-lucide="users"></i></div>
-        <div class="stat-card__value">${employees.length}</div>
-        <div class="stat-card__label">Tổng nhân viên</div>
-      </div>
-      <div class="stat-card stat-card--success">
-        <div class="stat-card__icon"><i data-lucide="user-check"></i></div>
-        <div class="stat-card__value">${active.length}</div>
-        <div class="stat-card__label">Đang làm việc</div>
-      </div>
-      <div class="stat-card stat-card--warning">
-        <div class="stat-card__icon"><i data-lucide="clock"></i></div>
-        <div class="stat-card__value">${pending.length + onLeave.length}</div>
-        <div class="stat-card__label">Chờ xác nhận / Tạm dừng</div>
-      </div>
-      <div class="stat-card stat-card--warning">
-        <div class="stat-card__icon"><i data-lucide="banknote"></i></div>
-        <div class="stat-card__value">${ASMS.Utils.formatCurrency(totalSalary)}</div>
-        <div class="stat-card__label">Tổng quỹ lương tháng</div>
-      </div>
-    `;
-  },
-
-  _renderEmployeeCards() {
-    const container = document.getElementById('emp-card-view');
-    if (!container) return;
-
-    const employees = this._getFilteredEmployees();
-
-    if (employees.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-state__icon"><i data-lucide="users"></i></div>
-          <h3 class="empty-state__title">Không tìm thấy nhân viên</h3>
-          <p class="empty-state__text">Thay đổi bộ lọc hoặc thêm nhân viên mới</p>
-        </div>
-      `;
-      if (window.lucide) lucide.createIcons();
-      return;
-    }
-
-    container.innerHTML = `
-      <div class="employee-cards-grid">
-        ${employees.map(emp => {
-          const perf   = this._getEmployeePerformance(emp.id);
-          const si     = this._getEmpStatusInfo(emp.status);
-          const linked = this._getLinkedUser(emp.id);
-          const isPending  = emp.status === 'pending_activation';
-          const isResigned = emp.status === 'resigned';
-          return `
-            <div class="employee-card${isResigned ? ' employee-card--resigned' : ''}">
-              <div class="employee-card__header">
-                ${ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'lg')}
-                <div class="employee-card__info">
-                  <h4>${ASMS.Utils.escapeHtml(emp.fullName)}</h4>
-                  <p style="color:var(--text-secondary);font-size:0.85rem;">${ASMS.Utils.escapeHtml(emp.position)}</p>
-                  <span class="badge ${si.badge}" style="margin-top:3px;">${si.label}</span>
-                </div>
-                <button class="btn btn--sm btn--icon btn--secondary emp-edit-btn" data-id="${emp.id}" title="Chỉnh sửa">
-                  <i data-lucide="edit-2" style="width:14px;height:14px;"></i>
-                </button>
-              </div>
-              ${isPending ? `
-              <div style="margin:8px 0;padding:8px 10px;background:rgba(210,153,34,0.1);border:1px dashed var(--color-warning);border-radius:8px;font-size:0.78rem;color:var(--color-warning);display:flex;align-items:center;gap:6px;">
-                <i data-lucide="clock" style="width:13px;height:13px;flex-shrink:0;"></i>
-                Chờ nhân viên xác nhận tài khoản qua email
-                <button class="btn btn--xs btn--ghost emp-resend-btn" data-id="${emp.id}" style="margin-left:auto;font-size:0.72rem;padding:2px 6px;color:var(--color-warning);border:1px solid var(--color-warning);border-radius:4px;">Gửi lại</button>
-              </div>` : ''}
-              <div class="employee-card__stats">
-                <div class="employee-card__stat">
-                  <span class="employee-card__stat-value">${perf.completed}/${perf.total}</span>
-                  <span class="employee-card__stat-label">Hoàn thành</span>
-                </div>
-                <div class="employee-card__stat">
-                  <span class="employee-card__stat-value" style="color:${perf.onTimeRate >= 80 ? 'var(--color-success)' : perf.onTimeRate >= 50 ? 'var(--color-warning)' : 'var(--color-danger)'}">${perf.onTimeRate}%</span>
-                  <span class="employee-card__stat-label">Đúng hạn</span>
-                </div>
-                <div class="employee-card__stat">
-                  <span class="employee-card__stat-value">${perf.avgHours}h</span>
-                  <span class="employee-card__stat-label">TB giờ/task</span>
-                </div>
-              </div>
-              <div class="employee-card__footer" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-                <span style="color:var(--text-muted);font-size:0.8rem;">
-                  <i data-lucide="mail" style="width:12px;height:12px;vertical-align:middle;"></i> ${ASMS.Utils.escapeHtml(emp.email)}
-                </span>
-                <div style="display:flex;gap:4px;">
-                  ${emp.status === 'active' ? `
-                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="on_leave" title="Chuyển sang Tạm dừng" style="font-size:0.7rem;padding:2px 6px;color:var(--color-info);border:1px solid var(--color-info);border-radius:4px;">⏸ Tạm dừng</button>
-                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" title="Ngưng làm việc" style="font-size:0.7rem;padding:2px 6px;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;">🚫 Ngưng</button>
-                  ` : emp.status === 'on_leave' ? `
-                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="active" title="Khôi phục làm việc" style="font-size:0.7rem;padding:2px 6px;color:var(--color-success);border:1px solid var(--color-success);border-radius:4px;">✅ Kích hoạt</button>
-                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" title="Ngưng làm việc" style="font-size:0.7rem;padding:2px 6px;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;">🚫 Ngưng</button>
-                  ` : emp.status === 'resigned' ? `
-                    <span style="font-size:0.72rem;color:var(--color-danger);opacity:0.7;">Tài khoản đã bị vô hiệu hoá</span>
-                  ` : ''}
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-
-    container.querySelectorAll('.emp-edit-btn').forEach(btn => {
-      btn.addEventListener('click', () => this._showEmployeeModal(btn.dataset.id));
-    });
-    container.querySelectorAll('.emp-status-btn').forEach(btn => {
-      btn.addEventListener('click', () => this._changeEmployeeStatus(btn.dataset.id, btn.dataset.status));
-    });
-    container.querySelectorAll('.emp-resend-btn').forEach(btn => {
-      btn.addEventListener('click', () => this._resendActivation(btn.dataset.id));
-    });
-
-    if (window.lucide) lucide.createIcons();
-  },
-
   _renderEmployeeTable() {
     const container = document.getElementById('emp-table-view');
     if (!container) return;
 
     const employees = this._getFilteredEmployees();
 
-    container.innerHTML = `
-      <div class="table-container">
-        <table class="data-table">
-          <thead>
+    const thStyle = 'cursor:pointer;user-select:none;white-space:nowrap;';
+    const cols = [
+      { key: 'id',        label: 'Mã NV'       },
+      { key: 'fullName',  label: 'Họ tên'       },
+      { key: 'position',  label: 'Chức vụ'      },
+      { key: 'department',label: 'Phòng ban'    },
+      { key: 'email',     label: 'Email'         },
+      { key: 'phone',     label: 'SĐT'          },
+      { key: 'startDate', label: 'Ngày vào'     },
+      { key: 'salary',    label: 'Lương cơ bản' },
+      { key: 'status',    label: 'Trạng thái'   },
+    ];
+
+    const theadCols = cols.map(c =>
+      `<th style="${thStyle}" data-sort="${c.key}">${c.label}${this._sortIcon(c.key)}</th>`
+    ).join('') + '<th>Hành động</th>';
+
+    const rows = employees.length === 0
+      ? `<tr><td colspan="${cols.length + 1}" style="text-align:center;padding:40px;color:var(--text-muted);">Không tìm thấy nhân viên</td></tr>`
+      : employees.map(emp => {
+          const si   = this._getEmpStatusInfo(emp.status);
+          const perf = this._getEmployeePerformance(emp.id);
+          return `
             <tr>
-              <th>NV ID</th>
-              <th>Họ tên</th>
-              <th>Chức vụ</th>
-              <th>Email</th>
-              <th>SĐT</th>
-              <th>Ngày vào</th>
-              <th>Lương cơ bản</th>
-              <th>Trạng thái</th>
-              <th>Hành động</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${employees.length === 0 ? `
-              <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-muted);">Không tìm thấy nhân viên</td></tr>
-            ` : employees.map(emp => `
-              <tr>
-                <td><strong>${emp.id}</strong></td>
-                <td>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    ${ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'sm')}
-                    ${ASMS.Utils.escapeHtml(emp.fullName)}
+              <td><strong>${emp.id}</strong></td>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  ${ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'sm')}
+                  <div>
+                    <div>${ASMS.Utils.escapeHtml(emp.fullName)}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">${perf.completed}/${perf.total} task · ${perf.onTimeRate}% đúng hạn</div>
                   </div>
-                </td>
-                <td>${ASMS.Utils.escapeHtml(emp.position)}</td>
-                <td>${ASMS.Utils.escapeHtml(emp.email)}</td>
-                <td>${ASMS.Utils.escapeHtml(emp.phone)}</td>
-                <td>${ASMS.Utils.formatDate(emp.startDate)}</td>
-                <td>${ASMS.Utils.formatCurrency(emp.salary)}</td>
-                <td>${(() => { const si = this._getEmpStatusInfo(emp.status); return `<span class="badge ${si.badge}">${si.label}</span>`; })()}</td>
-                <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+                </div>
+              </td>
+              <td>${ASMS.Utils.escapeHtml(emp.position)}</td>
+              <td>${ASMS.Utils.escapeHtml(emp.department || '')}</td>
+              <td style="font-size:0.85rem;">${ASMS.Utils.escapeHtml(emp.email)}</td>
+              <td style="font-size:0.85rem;">${ASMS.Utils.escapeHtml(emp.phone || '')}</td>
+              <td style="white-space:nowrap;">${ASMS.Utils.formatDate(emp.startDate)}</td>
+              <td style="text-align:right;white-space:nowrap;">${ASMS.Utils.formatCurrency(emp.salary)}</td>
+              <td><span class="badge ${si.badge}">${si.label}</span></td>
+              <td style="white-space:nowrap;">
+                <div style="display:flex;gap:4px;align-items:center;">
                   <button class="btn btn--sm btn--secondary emp-tbl-edit-btn" data-id="${emp.id}" title="Chỉnh sửa">
                     <i data-lucide="edit-2" style="width:14px;height:14px;"></i>
                   </button>
-                  ${emp.status === 'pending_activation' ? `<button class="btn btn--xs btn--ghost emp-resend-btn" data-id="${emp.id}" style="font-size:0.7rem;color:var(--color-warning);border:1px solid var(--color-warning);border-radius:4px;padding:2px 6px;">Gửi lại OTP</button>` : ''}
-                  ${emp.status === 'active' ? `<button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="on_leave" style="font-size:0.7rem;color:var(--color-info);border:1px solid var(--color-info);border-radius:4px;padding:2px 6px;">⏸</button><button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" style="font-size:0.7rem;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;padding:2px 6px;">🚫</button>` : ''}
-                  ${emp.status === 'on_leave' ? `<button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="active" style="font-size:0.7rem;color:var(--color-success);border:1px solid var(--color-success);border-radius:4px;padding:2px 6px;">✅</button><button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" style="font-size:0.7rem;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;padding:2px 6px;">🚫</button>` : ''}
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
+                  ${emp.status === 'pending_activation' ? `<button class="btn btn--xs btn--ghost emp-resend-btn" data-id="${emp.id}" style="font-size:0.7rem;color:var(--color-warning);border:1px solid var(--color-warning);border-radius:4px;padding:2px 6px;">Gửi lại</button>` : ''}
+                  ${emp.status === 'active' ? `
+                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="on_leave" style="font-size:0.7rem;color:var(--color-info);border:1px solid var(--color-info);border-radius:4px;padding:2px 6px;" title="Tạm dừng">⏸</button>
+                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" style="font-size:0.7rem;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;padding:2px 6px;" title="Ngưng">🚫</button>
+                  ` : ''}
+                  ${emp.status === 'on_leave' ? `
+                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="active" style="font-size:0.7rem;color:var(--color-success);border:1px solid var(--color-success);border-radius:4px;padding:2px 6px;" title="Kích hoạt">✅</button>
+                    <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" style="font-size:0.7rem;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;padding:2px 6px;" title="Ngưng">🚫</button>
+                  ` : ''}
+                </div>
+              </td>
+            </tr>`;
+        }).join('');
+
+    container.innerHTML = `
+      <div class="table-container">
+        <table class="data-table">
+          <thead><tr>${theadCols}</tr></thead>
+          <tbody>${rows}</tbody>
         </table>
-      </div>
-    `;
+      </div>`;
+
+    // Sort click on headers
+    container.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        if (this._sortCol === col) {
+          this._sortDir = this._sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          this._sortCol = col;
+          this._sortDir = 'asc';
+        }
+        this._renderEmployeeTable();
+      });
+    });
 
     container.querySelectorAll('.emp-tbl-edit-btn').forEach(btn => {
       btn.addEventListener('click', () => this._showEmployeeModal(btn.dataset.id));
@@ -743,8 +677,6 @@ ASMS.Pages.Employees = {
           ASMS.Utils.showNotification(`Đã tạo nhân viên "${name}" — Ghi lại mật khẩu tạm thời!`, 'success');
         }
 
-        this._renderStats();
-        this._renderEmployeeCards();
         this._renderEmployeeTable();
         if (window.lucide) lucide.createIcons();
       }
@@ -861,8 +793,6 @@ ASMS.Pages.Employees = {
     );
     ASMS.Utils.showNotification(`${emp.fullName}: ${si.label}`, newStatus === 'resigned' ? 'warning' : 'success');
 
-    this._renderStats();
-    this._renderEmployeeCards();
     this._renderEmployeeTable();
     if (window.lucide) lucide.createIcons();
   },
@@ -900,66 +830,220 @@ ASMS.Pages.Employees = {
     });
   },
 
-  async _loadPayroll() {
-    const month = parseInt(document.getElementById('payroll-month').value);
-    const year = parseInt(document.getElementById('payroll-year').value);
-    const container = document.getElementById('payroll-table-container');
+  _renderTimesheet() {
+    const container = document.getElementById('ts-table-container');
+    if (!container) return;
 
-    container.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:40px;"><i data-lucide="loader-2" style="width:24px;height:24px;animation:spin 1s linear infinite;"></i><br>Đang tải bảng lương...</p>`;
-    if (window.lucide) lucide.createIcons();
+    const month = parseInt(document.getElementById('ts-month').value);
+    const year  = parseInt(document.getElementById('ts-year').value);
 
-    const employees = ASMS.Store.query('employees', e => e.status === 'active');
-    const payrollData = [];
+    // Đồng bộ ngày công chuẩn đã lưu (nếu có) vào ô nhập
+    const stdInput = document.getElementById('ts-standard-days');
+    stdInput.value = ASMS.PayrollCalculator.getStandardDays(month, year);
+    const standardDays = parseInt(stdInput.value) || ASMS.PayrollCalculator.DEFAULT_STANDARD_DAYS;
 
-    for (const emp of employees) {
-      const data = await ASMS.API.getPayrollData(emp.id, month, year);
-      if (data) payrollData.push(data);
+    const employees = ASMS.Store.getAll('employees')
+      .filter(e => e.status !== 'resigned' && e.status !== 'pending_activation');
+
+    if (employees.length === 0) {
+      container.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:40px;">Không có nhân viên để chấm công</p>`;
+      return;
     }
 
-    const totalNet = payrollData.reduce((sum, p) => sum + p.netSalary, 0);
+    const inpStyle = 'padding:5px 8px;border:1px solid var(--color-border);border-radius:4px;background:var(--color-card-bg);color:var(--color-text);text-align:right;';
+
+    const rows = employees.map(emp => {
+      const ts     = ASMS.PayrollCalculator.getTimesheet(emp.id, month, year);
+      const actual = ts ? (ts.actualDays ?? standardDays) : standardDays;
+      const ot     = ts ? (ts.otHours || 0) : 0;
+      const unpaid = ts ? (ts.unpaidLeaveDays || 0) : 0;
+      const adj    = ts ? (ts.adjustment || 0) : 0;
+      const note   = ts ? (ts.note || '') : '';
+      return `
+        <tr data-emp-id="${emp.id}">
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'sm')}
+              <div>
+                <div><strong>${ASMS.Utils.escapeHtml(emp.fullName)}</strong></div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">${ASMS.Utils.escapeHtml(emp.position)}</div>
+              </div>
+            </div>
+          </td>
+          <td style="text-align:center;"><input class="ts-actual" type="number" min="0" max="31" step="0.5" value="${actual}" style="${inpStyle}width:72px;"></td>
+          <td style="text-align:center;"><input class="ts-ot" type="number" min="0" step="0.5" value="${ot}" style="${inpStyle}width:72px;"></td>
+          <td style="text-align:center;"><input class="ts-unpaid" type="number" min="0" max="31" step="0.5" value="${unpaid}" style="${inpStyle}width:72px;"></td>
+          <td style="text-align:center;"><input class="ts-adj" type="number" step="100000" value="${adj}" style="${inpStyle}width:130px;"></td>
+          <td><input class="ts-note" type="text" value="${ASMS.Utils.escapeHtml(note)}" placeholder="..." style="${inpStyle}text-align:left;width:100%;min-width:140px;"></td>
+        </tr>`;
+    }).join('');
 
     container.innerHTML = `
       <table class="data-table">
         <thead>
           <tr>
             <th>Nhân viên</th>
+            <th style="text-align:center;">Ngày công thực tế</th>
+            <th style="text-align:center;">Giờ OT</th>
+            <th style="text-align:center;">Nghỉ không lương</th>
+            <th style="text-align:center;">Thưởng (+) / Phạt (−)</th>
+            <th>Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    this._wireTimesheetInputs();
+    if (window.lucide) lucide.createIcons();
+  },
+
+  _wireTimesheetInputs() {
+    const getStd = () => parseFloat(document.getElementById('ts-standard-days')?.value)
+      || ASMS.PayrollCalculator.DEFAULT_STANDARD_DAYS;
+    document.querySelectorAll('#ts-table-container tbody tr').forEach(tr => {
+      const unpaidInp = tr.querySelector('.ts-unpaid');
+      const actualInp = tr.querySelector('.ts-actual');
+      // Nhập ngày nghỉ không lương → tự trừ vào ngày công thực tế
+      unpaidInp?.addEventListener('input', () => {
+        actualInp.value = Math.max(0, getStd() - (parseFloat(unpaidInp.value) || 0));
+      });
+    });
+  },
+
+  _recalcTimesheetRatios() {
+    const std = parseFloat(document.getElementById('ts-standard-days')?.value)
+      || ASMS.PayrollCalculator.DEFAULT_STANDARD_DAYS;
+    document.querySelectorAll('#ts-table-container tbody tr').forEach(tr => {
+      const unpaid = parseFloat(tr.querySelector('.ts-unpaid')?.value) || 0;
+      const actualInp = tr.querySelector('.ts-actual');
+      if (actualInp) actualInp.value = Math.max(0, std - unpaid);
+    });
+  },
+
+  _saveTimesheetAndCalc() {
+    const month        = parseInt(document.getElementById('ts-month').value);
+    const year         = parseInt(document.getElementById('ts-year').value);
+    const standardDays = parseInt(document.getElementById('ts-standard-days').value)
+      || ASMS.PayrollCalculator.DEFAULT_STANDARD_DAYS;
+
+    const trs = document.querySelectorAll('#ts-table-container tbody tr');
+    if (trs.length === 0) {
+      ASMS.Utils.showNotification('Chưa có dữ liệu chấm công để lưu', 'warning');
+      return;
+    }
+
+    trs.forEach(tr => {
+      ASMS.PayrollCalculator.saveTimesheet(tr.dataset.empId, month, year, {
+        standardDays,
+        actualDays:      parseFloat(tr.querySelector('.ts-actual').value) || 0,
+        otHours:         parseFloat(tr.querySelector('.ts-ot').value)     || 0,
+        unpaidLeaveDays: parseFloat(tr.querySelector('.ts-unpaid').value) || 0,
+        adjustment:      parseFloat(tr.querySelector('.ts-adj').value)    || 0,
+        note:            tr.querySelector('.ts-note').value.trim()
+      });
+    });
+
+    ASMS.ActivityLog?.log('Lưu bảng công', 'payroll', `Chấm công tháng ${month}/${year} cho ${trs.length} nhân viên`);
+    ASMS.Utils.showNotification(`Đã lưu bảng công tháng ${month}/${year} — đang tính lương...`, 'success');
+
+    // Chuyển sang tab Bảng lương với cùng kỳ và tính lại
+    const payMonth = document.getElementById('payroll-month');
+    const payYear  = document.getElementById('payroll-year');
+    if (payMonth) payMonth.value = month;
+    if (payYear)  payYear.value  = year;
+
+    document.querySelector('.tab-btn[data-tab="payroll"]')?.click();
+    this._loadPayroll();
+  },
+
+  _loadPayroll() {
+    const month     = parseInt(document.getElementById('payroll-month').value);
+    const year      = parseInt(document.getElementById('payroll-year').value);
+    const container = document.getElementById('payroll-table-container');
+
+    const summary = ASMS.PayrollCalculator.calculatePayrollSummary(month, year);
+    const payrolls = summary.payrolls || [];
+
+    if (payrolls.length === 0) {
+      container.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:40px;">Không có dữ liệu nhân viên để tính lương</p>`;
+      return;
+    }
+
+    const fmtAdj = (v) => {
+      if (!v) return '<span style="color:var(--text-muted);">0 ₫</span>';
+      const color = v > 0 ? 'var(--color-success)' : 'var(--color-danger)';
+      const sign  = v > 0 ? '+' : '−';
+      return `<span style="color:${color};">${sign}${ASMS.Utils.formatCurrency(Math.abs(v))}</span>`;
+    };
+
+    const rows = payrolls.map(p => {
+      const partial = p.actualDays !== p.standardDays;
+      return `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${(() => { const emp = ASMS.Store.getById('employees', p.employeeId); return emp ? ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'sm') : ''; })()}
+            <div>
+              <div><strong>${ASMS.Utils.escapeHtml(p.employeeName)}</strong></div>
+              <div style="font-size:0.75rem;color:var(--text-muted);">${ASMS.Utils.escapeHtml(p.position)}</div>
+            </div>
+          </div>
+        </td>
+        <td style="text-align:center;white-space:nowrap;">
+          <span style="${partial ? 'color:var(--color-warning);font-weight:600;' : ''}">${p.actualDays}</span>
+          <span style="color:var(--text-muted);">/ ${p.standardDays}</span>
+        </td>
+        <td style="text-align:right;" title="Lương hợp đồng: ${ASMS.Utils.formatCurrency(p.baseSalary)}">${ASMS.Utils.formatCurrency(p.proratedBase)}</td>
+        <td style="text-align:right;">${ASMS.Utils.formatCurrency(p.proratedAllowances)}</td>
+        <td style="text-align:right;${p.otPay ? 'color:var(--color-success);' : 'color:var(--text-muted);'}" title="${p.otHours} giờ OT × ${ASMS.PayrollCalculator.OT_RATE}">${p.otPay ? '+' + ASMS.Utils.formatCurrency(p.otPay) : '0 ₫'}</td>
+        <td style="text-align:right;">${fmtAdj(p.adjustment)}</td>
+        <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(p.socialInsurance)}</td>
+        <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(p.incomeTax)}</td>
+        <td style="text-align:right;">${ASMS.Utils.formatCurrency(p.totalBenefitCost)}</td>
+        <td style="text-align:right;"><strong style="color:var(--color-success);">${ASMS.Utils.formatCurrency(p.netSalary)}</strong></td>
+        <td style="text-align:right;"><strong style="color:var(--color-accent);">${ASMS.Utils.formatCurrency(p.grossSalary + p.totalBenefitCost)}</strong></td>
+      </tr>`;
+    }).join('');
+
+    container.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Nhân viên</th>
+            <th style="text-align:center;">Ngày công</th>
             <th style="text-align:right;">Lương CB</th>
             <th style="text-align:right;">Phụ cấp</th>
             <th style="text-align:right;">Tăng ca</th>
-            <th style="text-align:right;">Khấu trừ BHXH</th>
+            <th style="text-align:right;">Thưởng/Phạt</th>
+            <th style="text-align:right;">BHXH (10.5%)</th>
             <th style="text-align:right;">Thuế TNCN</th>
-            <th style="text-align:right;"><strong>Thực lãnh</strong></th>
+            <th style="text-align:right;">Phúc lợi CT</th>
+            <th style="text-align:right;">Thực lãnh</th>
+            <th style="text-align:right;">CP Sử dụng LĐ</th>
           </tr>
         </thead>
-        <tbody>
-          ${payrollData.map(p => `
-            <tr>
-              <td><strong>${ASMS.Utils.escapeHtml(p.employeeName)}</strong></td>
-              <td style="text-align:right;">${ASMS.Utils.formatCurrency(p.baseSalary)}</td>
-              <td style="text-align:right;">${ASMS.Utils.formatCurrency(p.allowance)}</td>
-              <td style="text-align:right;">${ASMS.Utils.formatCurrency(p.overtime)}</td>
-              <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(p.deductions)}</td>
-              <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(p.tax)}</td>
-              <td style="text-align:right;"><strong style="color:var(--color-success);">${ASMS.Utils.formatCurrency(p.netSalary)}</strong></td>
-            </tr>
-          `).join('')}
-        </tbody>
+        <tbody>${rows}</tbody>
         <tfoot>
-          <tr style="border-top: 2px solid var(--border-primary);">
-            <td><strong>TỔNG CỘNG</strong></td>
-            <td style="text-align:right;"><strong>${ASMS.Utils.formatCurrency(payrollData.reduce((s, p) => s + p.baseSalary, 0))}</strong></td>
-            <td style="text-align:right;"><strong>${ASMS.Utils.formatCurrency(payrollData.reduce((s, p) => s + p.allowance, 0))}</strong></td>
-            <td style="text-align:right;"><strong>${ASMS.Utils.formatCurrency(payrollData.reduce((s, p) => s + p.overtime, 0))}</strong></td>
-            <td style="text-align:right;color:var(--color-danger);"><strong>-${ASMS.Utils.formatCurrency(payrollData.reduce((s, p) => s + p.deductions, 0))}</strong></td>
-            <td style="text-align:right;color:var(--color-danger);"><strong>-${ASMS.Utils.formatCurrency(payrollData.reduce((s, p) => s + p.tax, 0))}</strong></td>
-            <td style="text-align:right;"><strong style="color:var(--color-success);font-size:1.1em;">${ASMS.Utils.formatCurrency(totalNet)}</strong></td>
+          <tr style="font-weight:600;border-top:2px solid var(--border-primary);">
+            <td>TỔNG CỘNG (${payrolls.length} người)</td>
+            <td></td>
+            <td style="text-align:right;">${ASMS.Utils.formatCurrency(summary.totalProratedBase)}</td>
+            <td style="text-align:right;">${ASMS.Utils.formatCurrency(summary.totalProratedAllowances)}</td>
+            <td style="text-align:right;color:var(--color-success);">${summary.totalOtPay ? '+' + ASMS.Utils.formatCurrency(summary.totalOtPay) : '0 ₫'}</td>
+            <td style="text-align:right;">${fmtAdj(summary.totalAdjustment)}</td>
+            <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(summary.totalSocialInsurance)}</td>
+            <td style="text-align:right;color:var(--color-danger);">-${ASMS.Utils.formatCurrency(summary.totalIncomeTax)}</td>
+            <td style="text-align:right;">${ASMS.Utils.formatCurrency(summary.totalBenefitCost)}</td>
+            <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(summary.totalNetSalary)}</td>
+            <td style="text-align:right;color:var(--color-accent);">${ASMS.Utils.formatCurrency(summary.totalGrossSalary + summary.totalBenefitCost)}</td>
           </tr>
         </tfoot>
       </table>
       <p style="color:var(--text-muted);font-size:0.8rem;margin-top:8px;text-align:right;">
-        * Bảng lương tháng ${month}/${year} — Dữ liệu demo từ ASMS.API.getPayrollData
-      </p>
-    `;
+        Bảng lương tháng ${month}/${year} · Lương CB &amp; phụ cấp chia theo ngày công · CP Sử dụng LĐ = Lương phát + Phúc lợi công ty
+      </p>`;
+
+    if (window.lucide) lucide.createIcons();
   },
 
   _exportToExcel() {
@@ -984,24 +1068,27 @@ ASMS.Pages.Employees = {
     ASMS.Utils.exportToExcel(employees, columns, 'DanhSach_NhanVien');
   },
 
-  async _exportPayrollExcel() {
-    const month = parseInt(document.getElementById('payroll-month').value);
-    const year = parseInt(document.getElementById('payroll-year').value);
-    const employees = ASMS.Store.query('employees', e => e.status === 'active');
-    const payrollData = [];
-    for (const emp of employees) {
-      const data = await ASMS.API.getPayrollData(emp.id, month, year);
-      if (data) payrollData.push(data);
-    }
+  _exportPayrollExcel() {
+    const month   = parseInt(document.getElementById('payroll-month')?.value || new Date().getMonth() + 1);
+    const year    = parseInt(document.getElementById('payroll-year')?.value  || new Date().getFullYear());
+    const summary = ASMS.PayrollCalculator.calculatePayrollSummary(month, year);
     const columns = [
-      { label: 'Nhân viên', key: 'employeeName' },
-      { label: 'Lương CB', key: 'baseSalary' },
-      { label: 'Phụ cấp', key: 'allowance' },
-      { label: 'Tăng ca', key: 'overtime' },
-      { label: 'Khấu trừ BHXH', key: 'deductions' },
-      { label: 'Thuế TNCN', key: 'tax' },
-      { label: 'Thực lãnh', key: 'netSalary' }
+      { label: 'Nhân viên',         key: 'employeeName'   },
+      { label: 'Chức vụ',           key: 'position'        },
+      { label: 'Ngày công chuẩn',   key: 'standardDays'    },
+      { label: 'Ngày công thực tế', key: 'actualDays'      },
+      { label: 'Lương CB HĐ',       key: 'baseSalary'      },
+      { label: 'Lương CB thực tế',  key: 'proratedBase'    },
+      { label: 'Phụ cấp',           key: 'proratedAllowances' },
+      { label: 'Giờ OT',            key: 'otHours'         },
+      { label: 'Lương OT',          key: 'otPay'           },
+      { label: 'Thưởng/Phạt',       key: 'adjustment'      },
+      { label: 'BHXH',              key: 'socialInsurance' },
+      { label: 'Thuế TNCN',         key: 'incomeTax'       },
+      { label: 'Phúc lợi CT',       key: 'totalBenefitCost'},
+      { label: 'Thực lãnh',         key: 'netSalary'       },
+      { label: 'CP Sử dụng LĐ',     value: p => p.grossSalary + p.totalBenefitCost }
     ];
-    ASMS.Utils.exportToExcel(payrollData, columns, `BangLuong_T${month}_${year}`);
+    ASMS.Utils.exportToExcel(summary.payrolls || [], columns, `BangLuong_T${month}_${year}`);
   }
 };

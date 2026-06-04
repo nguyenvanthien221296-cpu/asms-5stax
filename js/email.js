@@ -35,6 +35,7 @@ ASMS.Email = (() => {
     serviceId:        'YOUR_SERVICE_ID',       // Email Services > tên service > Service ID
     templateActivate: 'YOUR_ACTIVATE_TPL',    // Email Templates > template kích hoạt > Template ID
     templateReset:    'YOUR_RESET_TPL',       // Email Templates > template reset pwd > Template ID
+    templateTask:     'YOUR_TASK_TPL',        // Email Templates > template thông báo công việc > Template ID
     appName:          'ASMS',
     configured:       false                   // ← đổi thành true sau khi điền đủ các trường trên
   };
@@ -90,6 +91,25 @@ ASMS.Email = (() => {
     return { success: true, demo: false };
   }
 
+  /**
+   * Gửi email thông báo công việc (giao việc, nhắc hạn, cần duyệt...).
+   * Demo-safe: nếu chưa cấu hình EmailJS hoặc thiếu template → chỉ log, không lỗi.
+   */
+  async function sendTaskNotification(toEmail, { fullName, title, message }) {
+    if (!_isReady() || CONFIG.templateTask === 'YOUR_TASK_TPL') {
+      console.info(`[ASMS Email DEMO] Task notif → ${toEmail}: ${title}`);
+      return { success: true, demo: true };
+    }
+    await emailjs.send(CONFIG.serviceId, CONFIG.templateTask, {
+      to_email: toEmail,
+      to_name:  fullName || '',
+      subject:  title,
+      message:  message || '',
+      app_name: CONFIG.appName
+    });
+    return { success: true, demo: false };
+  }
+
   /** Cập nhật config từ Settings UI */
   function configure(opts) {
     Object.assign(CONFIG, opts);
@@ -102,6 +122,7 @@ ASMS.Email = (() => {
       serviceId:        CONFIG.serviceId,
       templateActivate: CONFIG.templateActivate,
       templateReset:    CONFIG.templateReset,
+      templateTask:     CONFIG.templateTask,
       configured:       CONFIG.configured,
       isReady:          _isReady()
     };
@@ -110,5 +131,5 @@ ASMS.Email = (() => {
   // Tự khởi tạo khi load
   init();
 
-  return { init, isReady: _isReady, sendActivation, sendPasswordReset, configure, getConfig };
+  return { init, isReady: _isReady, sendActivation, sendPasswordReset, sendTaskNotification, configure, getConfig };
 })();

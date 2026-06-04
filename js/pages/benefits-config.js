@@ -51,7 +51,7 @@ ASMS.Pages.BenefitsConfig = {
         <td>${ben.employerCost}${ben.costType === 'percentage' ? '%' : 'đ'}</td>
         <td>${ben.employeeCost}${ben.costType === 'percentage' ? '%' : 'đ'}</td>
         <td><span style="padding:3px 8px;border-radius:3px;font-size:0.75rem;${ben.isActive ? 'background:#e8f5e9;color:#2e7d32;' : 'background:#ffebee;color:#c62828;'}">${ben.isActive ? '✅ Đang dùng' : '❌ Không dùng'}</span></td>
-        <td>
+        <td style="text-align:right;white-space:nowrap;">
           <button class="btn btn--sm btn--secondary ben-edit-btn" data-id="${ben.id}">Sửa</button>
           <button class="btn btn--sm btn--danger ben-delete-btn" data-id="${ben.id}">Xóa</button>
         </td>
@@ -183,5 +183,7 @@ ASMS.Pages.BenefitsConfig = {
         this._renderBenefitsTable();
       }
     });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
   }
 };

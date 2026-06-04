@@ -45,8 +45,12 @@ ASMS.Pages.PayrollReport = {
               <option value="2025">2025</option>
               <option value="2026" selected>2026</option>
             </select>
+            <select class="form-select" id="report-alloc-type" style="width:140px;" title="Dự kiến = ước tính đầu tháng; Chính thức = cập nhật công thực tế cuối tháng">
+              <option value="estimated">Dự kiến</option>
+              <option value="final">Chính thức</option>
+            </select>
             <button class="btn btn--primary btn--sm" id="report-load-btn">
-              <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Cập nhật
+              <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Tính lương &amp; Phân bổ
             </button>
           </div>
         </div>
@@ -73,6 +77,15 @@ ASMS.Pages.PayrollReport = {
           <h3 style="margin-bottom:16px;">🎁 Tổng hợp Phúc lợi</h3>
           <div class="table-container" id="report-benefit-table"></div>
         </div>
+
+        <!-- Cost Allocation by Project -->
+        <div style="margin-top:32px;">
+          <h3 style="margin-bottom:8px;">📐 Phân bổ Chi phí theo Dự án</h3>
+          <p style="color:var(--text-secondary);font-size:0.85rem;margin-bottom:16px;" id="report-alloc-meta"></p>
+          <div class="table-container" id="report-alloc-table">
+            <p style="text-align:center;padding:40px;color:var(--text-muted);">Nhấn "Tính lương &amp; Phân bổ" để tính toán</p>
+          </div>
+        </div>
       </div>
     `;
   },
@@ -89,10 +102,18 @@ ASMS.Pages.PayrollReport = {
   },
 
   _loadReport() {
+    const type = document.getElementById('report-alloc-type')?.value || 'estimated';
     this._renderSummary();
     this._renderPositionBreakdown();
     this._renderDepartmentBreakdown();
     this._renderBenefitSummary();
+
+    // Auto-run cost allocation and show result
+    const allocation = ASMS.PayrollCalculator.allocatePayrollToProjects(this._currentMonth, this._currentYear, type);
+    this._renderCostAllocation(allocation, type);
+
+    const label = type === 'final' ? 'Chính thức' : 'Dự kiến';
+    ASMS.Utils.showNotification(`Đã tính lương & phân bổ chi phí (${label}) T${this._currentMonth}/${this._currentYear}`, 'success');
   },
 
   _renderSummary() {
@@ -238,6 +259,86 @@ ASMS.Pages.PayrollReport = {
         </tbody>
       </table>
     `;
+  },
+
+  _renderCostAllocation(record, type) {
+    const metaEl  = document.getElementById('report-alloc-meta');
+    const tableEl = document.getElementById('report-alloc-table');
+    if (!record) {
+      tableEl.innerHTML = '<p style="text-align:center;padding:40px;color:var(--text-muted);">Không có dữ liệu để phân bổ</p>';
+      return;
+    }
+
+    const typeLabel = type === 'final' ? '✅ Chính thức' : '🔮 Dự kiến';
+    const calcTime  = new Date(record.calculatedAt).toLocaleString('vi-VN');
+    metaEl.textContent = `${typeLabel} — Tính lúc: ${calcTime} | Tổng chi phí HR: ${ASMS.Utils.formatCurrency(record.totalLaborCost)}`;
+
+    if (!record.allocations || record.allocations.length === 0) {
+      tableEl.innerHTML = `
+        <div style="text-align:center;padding:40px;color:var(--text-muted);">
+          <p>Không tìm thấy task nào trong tháng này có gắn dự án.</p>
+          <p style="font-size:0.8rem;margin-top:8px;">Chi phí HR <strong>${ASMS.Utils.formatCurrency(record.totalLaborCost)}</strong> chưa được phân bổ.</p>
+        </div>`;
+      return;
+    }
+
+    const rows = record.allocations
+      .sort((a, b) => b.amount - a.amount)
+      .map(a => {
+        const customer = a.customerId ? ASMS.Store.getById('customers', a.customerId) : null;
+        const empRows  = a.employeeBreakdown.map(e =>
+          `<span style="font-size:0.75rem;color:var(--text-secondary);">${e.employeeName}: ${e.hours}h → ${ASMS.Utils.formatCurrency(e.cost)}</span>`
+        ).join('<br>');
+        return `
+          <tr>
+            <td>
+              <strong>${a.projectName}</strong>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${customer ? customer.name : ''}</div>
+            </td>
+            <td style="text-align:right;">
+              <strong>${ASMS.Utils.formatCurrency(a.amount)}</strong>
+            </td>
+            <td style="text-align:right;">
+              <span class="badge badge--info">${a.percentage}%</span>
+            </td>
+            <td style="font-size:0.78rem;line-height:1.6;">${empRows}</td>
+          </tr>`;
+      }).join('');
+
+    // Unallocated row
+    const unallocRow = record.totalUnallocated > 0 ? `
+      <tr style="background:var(--bg-secondary);">
+        <td style="color:var(--text-secondary);font-style:italic;">Chưa phân bổ (không có task trong tháng)</td>
+        <td style="text-align:right;color:var(--text-secondary);">${ASMS.Utils.formatCurrency(record.totalUnallocated)}</td>
+        <td style="text-align:right;color:var(--text-secondary);">
+          ${Math.round((record.totalUnallocated / record.totalLaborCost) * 1000) / 10}%
+        </td>
+        <td></td>
+      </tr>` : '';
+
+    tableEl.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Dự án</th>
+            <th style="text-align:right;">Chi phí phân bổ</th>
+            <th style="text-align:right;">Tỷ lệ</th>
+            <th>Chi tiết nhân viên</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows}
+          ${unallocRow}
+        </tbody>
+        <tfoot>
+          <tr style="font-weight:600;">
+            <td>Tổng</td>
+            <td style="text-align:right;">${ASMS.Utils.formatCurrency(record.totalLaborCost)}</td>
+            <td style="text-align:right;">100%</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>`;
   },
 
   _exportReport() {
