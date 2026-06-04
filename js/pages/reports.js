@@ -683,9 +683,14 @@ ASMS.Pages.Reports = {
     return { label: 'Đang xử lý', color: 'var(--color-text-tertiary)' };
   },
 
+  _isActiveCustomer(c) {
+    // Tương thích cả KH tạo qua form (dùng field status) lẫn seed/cũ (dùng contractStatus)
+    return ((c.status || c.contractStatus || 'active') === 'active');
+  },
+
   _renderCustomerReport(container) {
     const { from, to } = this._getDateRange();
-    const customers = ASMS.Store.query('customers', c => c.contractStatus === 'active');
+    const customers = ASMS.Store.query('customers', c => this._isActiveCustomer(c));
     const invoices = ASMS.Store.getAll('invoices');
     const expenses = ASMS.Store.getAll('expenses');
     const employees = ASMS.Store.getAll('employees');
@@ -1003,6 +1008,7 @@ ASMS.Pages.Reports = {
 
   _exportCustomerReport() {
     if (!window.XLSX) { ASMS.Utils.showNotification('Thư viện xuất Excel chưa được tải', 'error'); return; }
+    if (!this._customerReportCache) this._generateReport();
     const cache = this._customerReportCache;
     if (!cache) { ASMS.Utils.showNotification('Vui lòng tạo báo cáo trước khi xuất', 'warning'); return; }
     const { custData, timeData, pnlRows } = cache;
