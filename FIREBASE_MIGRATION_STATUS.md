@@ -1,6 +1,12 @@
 # 5S Tax — Tiến trình chuyển sang Firebase (bản thật đa người dùng)
 
-> Cập nhật: 2026-06-06. File này ghi lại trạng thái migration để tiếp tục/test.
+> Cập nhật: 2026-06-07. File này ghi lại trạng thái migration để tiếp tục/test.
+
+## 🌐 ĐÃ DEPLOY — link chạy thật
+- **https://fir-tax-7d374.web.app** (Firebase Hosting, gói Spark/free)
+- Cấu hình: `firebase.json` (public ".", bỏ qua .md/rules/dotfiles) + `.firebaserc` (project default).
+- **Cập nhật bản mới:** `cd <dự án>` rồi `firebase deploy --only hosting` (CLI đã cài + đã login). Sau deploy người dùng cần Ctrl+Shift+R.
+- Domain `.web.app`/`.firebaseapp.com` tự được Auth cho phép. Đổi tên đẹp hơn = gắn custom domain (free) hoặc thêm site (cần Blaze) — chưa làm.
 
 ## Mục tiêu
 Chuyển app từ localStorage (mỗi máy 1 dữ liệu) → **Firebase** (dữ liệu dùng chung, đăng nhập thật, phân quyền ở server).
@@ -44,10 +50,9 @@ Hệ phân quyền theo vai trò, tùy chỉnh được, đa vai trò (union), e
 - **UI gating** (`app.js`): sidebar + route guard theo `canView/canEdit/canDo`. Header hiện tên vai trò (đa vai trò).
 - **Rules động** (`firestore.rules`): đọc `roles/{uid}.permissions[module].view/edit` + `isAdmin`. Đã publish & test (admin/manager/staff/đa vai trò + test "vượt rào" permission-denied).
 
-### ⚠️ CÒN LẠI của RBAC (sẽ làm tiếp — phần A & B)
-- [ ] **A. Ẩn/khóa nút Tạo/Sửa/Xóa theo `canEdit(phân hệ)` trong từng trang.** Hiện `canEdit/canDo` CHƯA gắn vào nút trong pages (chỉ ở sidebar+route guard). Vai trò chỉ-xem (Audit) vẫn thấy nút ghi → bấm thì DB chặn nhưng UX xấu. Sửa rải rác: tasks, customers, finance, debt, tax-calendar, employees...
-- [ ] **B. Gắn quyền tinh `canDo` vào nút cụ thể:** `approve_task`→nút Duyệt; `delete_task`/`delete_project`→nút Xóa; `export_data`→nút Xuất Excel; `manage_users`→khu Quản lý người dùng trong Cài đặt. (Hiện chỉ `manage_roles` + `edit_salary_config` đã gắn menu.)
-- Cách làm: trong render mỗi trang, bọc nút ghi bằng `${ASMS.Auth.canEdit('<module>') ? '<nút>' : ''}` (hoặc `canDo('<action>')`).
+### ✅ RBAC phần A & B — ĐÃ XONG
+- [x] **A.** Ẩn nút Tạo/Sửa/Xóa theo `canEdit(phân hệ)` ở các trang (finance, debt, customers+budget+contracts, risk, tax-calendar, project-templates, employees, tasks). **+ Guard tầng Store** (`_canWrite` trong store.js add/update/remove) chặn ghi trái phép + báo lỗi thật → hết "thành công giả".
+- [x] **B.** Quyền tinh gắn vào nút: `export_data` (guard trung tâm trong `Utils.exportToExcel` + ẩn nút), `approve_task` (menu duyệt), `manage_users` (nút quản lý user), `delete_task`/`delete_project` (nút xóa + guard handler). Mặc định staff/hành chính có sẵn `delete_task`+`export_data`; có di trú 1 lần (`_ensureRoleActionBaselines` chạy khi admin đăng nhập, cờ `_actionsBaseline`).
 
 ## CHECKLIST TEST (làm khi quay lại)
 1. [ ] Hard reload → đăng nhập admin → Console KHÔNG lỗi đỏ.
@@ -58,18 +63,24 @@ Hệ phân quyền theo vai trò, tùy chỉnh được, đa vai trò (union), e
 6. [ ] CRUD các module (Công việc, KH, Nhân viên, Lịch thuế) → kiểm tra Firestore cập nhật.
 7. [ ] Đăng xuất → quay về màn đăng nhập sạch.
 
+## ĐÃ LÀM THÊM (deploy & quản trị)
+- [x] **Deploy Firebase Hosting** → https://fir-tax-7d374.web.app (firebase.json + .firebaserc).
+- [x] **Vá login public:** gỡ khung "Tài khoản demo" (lộ mật khẩu) + bỏ nút SĐT/Mã NV khỏi màn đăng nhập.
+- [x] **Tự đổi mật khẩu:** menu người dùng → "Đổi mật khẩu" (`App.showChangePasswordModal` → `Auth.changePassword` reauth+update).
+- [x] **Xóa/Khóa tài khoản:** bảng Quản lý người dùng có nút 🗑 (`Auth.deleteUser` — xóa hồ sơ+roles, chặn tự xóa/admin cuối; nhắc xóa Auth account ở Console) + 🔒 khóa (suspend).
+
 ## CÒN LẠI (chưa làm)
-- [ ] **RBAC phần A & B** (xem mục RBAC ở trên) — gắn `canEdit/canDo` vào nút trong từng trang.
-- [ ] **Deploy lên Firebase Hosting** để có link thật (https://fir-tax-7d374.web.app) cho nhân viên dùng thay localhost. Cần cài Firebase CLI + login.
+- [ ] **⚠️ ĐỔI MẬT KHẨU ADMIN** (`admin123` đã từng lộ công khai) qua menu 🔑 Đổi mật khẩu. Đổi/xóa các tài khoản demo nếu không dùng.
+- [ ] (Tùy chọn) Tên miền đẹp: custom domain (free) hoặc thêm Hosting site (cần Blaze).
 - [ ] (Tùy chọn) Khóa tài khoản (suspended) hiệu lực tức thì ở tầng DB — hiện chỉ chặn lúc đăng nhập; rules chưa kiểm `status`; chưa disable tài khoản Firebase (cần Admin SDK).
-- [ ] (Tùy chọn) Ẩn field nhạy cảm (số tài khoản NH, CCCD) trong `users` khỏi staff — cần tách hồ sơ public/private (giới hạn hiện tại: Firestore phân quyền theo document, không theo field).
-- [ ] (Tùy chọn) Xóa field `password` cũ trong 4 doc user demo trên Firestore (admin123/123456) — không còn dùng, vô hại.
-- [ ] (Tùy chọn) Đăng nhập bằng mã NV/SĐT (hiện chỉ đăng nhập bằng email vì rules chặn đọc users trước khi login).
+- [ ] (Tùy chọn) Ẩn field nhạy cảm (số tài khoản NH, CCCD) trong `users` khỏi người không có quyền payroll — cần tách hồ sơ public/private (Firestore phân quyền theo document, không theo field).
+- [ ] (Tùy chọn) Đăng nhập bằng mã NV/SĐT (hiện chỉ email vì rules chặn đọc users trước khi login).
 
 ## LƯU Ý QUAN TRỌNG
 - Khi thêm **collection MỚI**: phải thêm tên vào mảng `COLLECTIONS` trong `js/store.js` VÀ thêm match rule trong `firestore.rules`.
 - Sửa Rules phải **Publish** trên Firebase Console (hoặc deploy).
 - Seed chỉ chạy 1 lần (khi DB trống) → sửa seedData không tự cập nhật cloud.
-- Cache: các script versioned bằng `?v=fb5` trong index.html — bump số này khi sửa store/auth/app/permissions/pages để ép tải mới.
+- Cache: các script versioned bằng `?v=fbN` trong index.html (hiện ~fb8) — **bump số này khi sửa** store/auth/app/permissions/pages để ép tải mới (kể cả khi deploy, nếu không bump thì trình duyệt dùng bản cache cũ).
+- ⚠️ KHÔNG dùng PowerShell `Set-Content -Encoding utf8` lên index.html (làm hỏng font tiếng Việt) — dùng công cụ Edit.
 - Thêm vai trò/đổi quyền: dùng trang **/permissions** (admin). KHÔNG sửa roleDefinitions thủ công trên Firestore (app sẽ tính lại roles/{uid}).
 - Khi đổi định nghĩa vai trò hoặc vai trò của user: quyền có hiệu lực sau khi user **đăng nhập lại** (session chụp lúc login); rules thì cập nhật ngay (đọc roles/{uid}).
