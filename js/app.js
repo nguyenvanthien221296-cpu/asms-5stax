@@ -8,19 +8,52 @@ ASMS.App = (() => {
   const THEME_KEY = 'asms_theme';
   const SIDEBAR_KEY = 'asms_sidebar';
 
-  function init() {
-    // Init store first
-    ASMS.Store.init();
-
-    // Setup theme
+  async function init() {
+    // Theme có thể set ngay (không phụ thuộc dữ liệu)
     initTheme();
 
-    // Check auth
-    if (ASMS.Auth.isLoggedIn()) {
-      showApp();
-    } else {
-      showLogin();
+    // 1) Chờ Firebase xác định trạng thái đăng nhập (bất đồng bộ)
+    let fbUser;
+    try {
+      fbUser = await ASMS.Auth.init();
+    } catch (e) {
+      console.error('[App] Auth init lỗi:', e);
+      alert('Hệ thống xác thực chưa sẵn sàng. Vui lòng tải lại trang.');
+      return;
     }
+
+    // 2) Chưa đăng nhập -> hiện màn đăng nhập (chưa tải dữ liệu)
+    if (!fbUser) {
+      showLogin();
+      return;
+    }
+
+    // 3) Đã có phiên đăng nhập sẵn -> tải dữ liệu rồi vào app
+    await bootIntoApp();
+  }
+
+  // Tải dữ liệu (sau khi đã đăng nhập) + dựng session theo vai trò, rồi vào app
+  async function bootIntoApp() {
+    try {
+      await ASMS.Store.init();
+    } catch (e) {
+      console.error('[App] Lỗi khởi tạo dữ liệu:', e);
+      alert('Không kết nối được cơ sở dữ liệu (Firestore). Kiểm tra mạng hoặc Security Rules rồi tải lại trang.');
+      return;
+    }
+
+    const profile = ASMS.Auth.resolveProfile();
+    if (!profile || profile.blocked) {
+      await ASMS.Auth.logout();
+      showLogin();
+      ASMS.Utils.showNotification(
+        profile && profile.blocked ? 'Tài khoản đã bị khoá.' : 'Tài khoản chưa được cấp quyền truy cập hệ thống.',
+        'error'
+      );
+      return;
+    }
+
+    showApp();
   }
 
   function initTheme() {
@@ -53,10 +86,11 @@ ASMS.App = (() => {
 
   function setupLoginForm() {
     // Login form submit được xử lý bởi auth flow script inline trong index.html
-    // App.js chỉ lắng nghe custom event loginSuccess
-    window.addEventListener('asms:loginSuccess', (e) => {
-      ASMS.Utils.showNotification(`Xin chào, ${e.detail.fullName}! 👋`, 'success');
-      showApp();
+    // App.js lắng nghe sự kiện đăng nhập thành công (Firebase đã sign-in)
+    window.addEventListener('asms:loginSuccess', async () => {
+      await bootIntoApp();
+      const u = ASMS.Auth.getCurrentUser();
+      if (u) ASMS.Utils.showNotification(`Xin chào, ${u.fullName}! 👋`, 'success');
     });
   }
 
@@ -90,6 +124,52 @@ ASMS.App = (() => {
       }
     }
 
+    // ── Dựng menu theo phân quyền (RBAC) ──────────────────────────
+    const cv  = (m) => ASMS.Auth.canView(m);
+    const can = (a) => ASMS.Auth.canDo(a);
+    const navItem = (path, icon, text, badge) => `
+          <button class="sidebar__nav-item" data-path="${path}">
+            <span class="sidebar__nav-icon"><i data-lucide="${icon}"></i></span>
+            <span class="sidebar__nav-text">${text}</span>
+            ${badge ? `<span class="sidebar__nav-badge">${badge}</span>` : ''}
+          </button>`;
+    const navSection = (title, items) => {
+      const inner = items.filter(Boolean).join('');
+      return inner ? `
+        <div class="sidebar__section">
+          <div class="sidebar__section-title">${title}</div>${inner}
+        </div>` : '';
+    };
+    const navHtml =
+      navSection('TỔNG QUAN', [ navItem('/dashboard', 'layout-dashboard', 'Dashboard') ]) +
+      navSection('QUẢN LÝ', [
+        cv('operations') ? navItem('/tasks', 'clipboard-check', 'Công việc', overdueTasks > 0 ? overdueTasks : '') : '',
+        cv('customers')  ? navItem('/customers', 'building-2', 'Khách hàng') : '',
+        cv('operations') ? navItem('/project-templates', 'layout-template', 'Thư viện mẫu') : '',
+        cv('tax')        ? navItem('/tax-calendar', 'calendar-clock', 'Lịch thuế', overdueTax > 0 ? overdueTax : '') : ''
+      ]) +
+      navSection('NHÂN SỰ', [
+        cv('payroll') ? navItem('/payroll-report', 'bar-chart-2', 'Báo cáo Lương') : '',
+        cv('payroll') ? navItem('/employees', 'users', 'Nhân viên') : '',
+        cv('payroll') ? navItem('/payroll-history', 'history', 'Lịch sử Lương') : '',
+        can('edit_salary_config') ? navItem('/salary-config', 'cog', 'Cấu hình Lương') : '',
+        can('edit_salary_config') ? navItem('/benefits-config', 'gift', 'Cấu hình Phúc lợi') : ''
+      ]) +
+      navSection('TÀI CHÍNH', [
+        cv('finance') ? navItem('/finance', 'wallet', 'Tài chính') : '',
+        cv('finance') ? navItem('/debt', 'receipt', 'Công nợ', overdueInvoices > 0 ? overdueInvoices : '') : ''
+      ]) +
+      navSection('PHÂN TÍCH', [
+        cv('customers') ? navItem('/risk', 'shield-alert', 'Rủi ro KH') : '',
+        cv('finance')   ? navItem('/reports', 'bar-chart-3', 'Báo cáo') : ''
+      ]) +
+      navSection('HỆ THỐNG', [
+        navItem('/guide', 'book-open', 'Hướng dẫn'),
+        cv('system') ? navItem('/activity', 'scroll-text', 'Nhật ký') : '',
+        can('manage_roles') ? navItem('/permissions', 'shield-check', 'Phân quyền') : '',
+        cv('system') ? navItem('/settings', 'settings', 'Cài đặt') : ''
+      ]);
+
     sidebar.innerHTML = `
       <div class="sidebar__brand">
         <div class="sidebar__logo"><i data-lucide="calculator"></i></div>
@@ -101,97 +181,7 @@ ASMS.App = (() => {
       <button class="sidebar__toggle" id="sidebar-toggle" data-tooltip="Thu gọn">
         <i data-lucide="chevrons-left"></i>
       </button>
-      <nav class="sidebar__nav">
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">TỔNG QUAN</div>
-          <button class="sidebar__nav-item" data-path="/dashboard">
-            <span class="sidebar__nav-icon"><i data-lucide="layout-dashboard"></i></span>
-            <span class="sidebar__nav-text">Dashboard</span>
-          </button>
-        </div>
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">QUẢN LÝ</div>
-          <button class="sidebar__nav-item" data-path="/tasks">
-            <span class="sidebar__nav-icon"><i data-lucide="clipboard-check"></i></span>
-            <span class="sidebar__nav-text">Công việc</span>
-            ${overdueTasks > 0 ? `<span class="sidebar__nav-badge">${overdueTasks}</span>` : ''}
-          </button>
-          <button class="sidebar__nav-item" data-path="/customers">
-            <span class="sidebar__nav-icon"><i data-lucide="building-2"></i></span>
-            <span class="sidebar__nav-text">Khách hàng</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/project-templates">
-            <span class="sidebar__nav-icon"><i data-lucide="layout-template"></i></span>
-            <span class="sidebar__nav-text">Thư viện mẫu</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/tax-calendar">
-            <span class="sidebar__nav-icon"><i data-lucide="calendar-clock"></i></span>
-            <span class="sidebar__nav-text">Lịch thuế</span>
-            ${overdueTax > 0 ? `<span class="sidebar__nav-badge">${overdueTax}</span>` : ''}
-          </button>
-        </div>
-        ${isManager ? `
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">NHÂN SỰ</div>
-          <button class="sidebar__nav-item" data-path="/payroll-report">
-            <span class="sidebar__nav-icon"><i data-lucide="bar-chart-2"></i></span>
-            <span class="sidebar__nav-text">Báo cáo Lương</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/employees">
-            <span class="sidebar__nav-icon"><i data-lucide="users"></i></span>
-            <span class="sidebar__nav-text">Nhân viên</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/payroll-history">
-            <span class="sidebar__nav-icon"><i data-lucide="history"></i></span>
-            <span class="sidebar__nav-text">Lịch sử Lương</span>
-          </button>
-          ${isAdmin ? `
-          <button class="sidebar__nav-item" data-path="/salary-config">
-            <span class="sidebar__nav-icon"><i data-lucide="cog"></i></span>
-            <span class="sidebar__nav-text">Cấu hình Lương</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/benefits-config">
-            <span class="sidebar__nav-icon"><i data-lucide="gift"></i></span>
-            <span class="sidebar__nav-text">Cấu hình Phúc lợi</span>
-          </button>` : ''}
-        </div>` : ''}
-        ${isManager ? `
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">TÀI CHÍNH</div>
-          <button class="sidebar__nav-item" data-path="/finance">
-            <span class="sidebar__nav-icon"><i data-lucide="wallet"></i></span>
-            <span class="sidebar__nav-text">Tài chính</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/debt">
-            <span class="sidebar__nav-icon"><i data-lucide="receipt"></i></span>
-            <span class="sidebar__nav-text">Công nợ</span>
-            ${overdueInvoices > 0 ? `<span class="sidebar__nav-badge">${overdueInvoices}</span>` : ''}
-          </button>
-        </div>
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">PHÂN TÍCH</div>
-          <button class="sidebar__nav-item" data-path="/risk">
-            <span class="sidebar__nav-icon"><i data-lucide="shield-alert"></i></span>
-            <span class="sidebar__nav-text">Rủi ro KH</span>
-          </button>
-          <button class="sidebar__nav-item" data-path="/reports">
-            <span class="sidebar__nav-icon"><i data-lucide="bar-chart-3"></i></span>
-            <span class="sidebar__nav-text">Báo cáo</span>
-          </button>
-        </div>` : ''}
-        <div class="sidebar__section">
-          <div class="sidebar__section-title">HỆ THỐNG</div>
-          <button class="sidebar__nav-item" data-path="/activity">
-            <span class="sidebar__nav-icon"><i data-lucide="scroll-text"></i></span>
-            <span class="sidebar__nav-text">Nhật ký</span>
-          </button>
-          ${isAdmin ? `
-          <button class="sidebar__nav-item" data-path="/settings">
-            <span class="sidebar__nav-icon"><i data-lucide="settings"></i></span>
-            <span class="sidebar__nav-text">Cài đặt</span>
-          </button>` : ''}
-        </div>
-      </nav>
+      <nav class="sidebar__nav">${navHtml}</nav>
       <div class="sidebar__footer">
         <div class="sidebar__version">5S Tax v1.0 © 2026</div>
       </div>
@@ -345,10 +335,10 @@ ASMS.App = (() => {
     });
 
     // Logout
-    document.getElementById('btn-logout').addEventListener('click', () => {
-      ASMS.Auth.logout();
-      showLogin();
-      ASMS.Utils.showNotification('Đã đăng xuất', 'info');
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await ASMS.Auth.logout();
+      // Tải lại trang để ngắt realtime listener + xoá dữ liệu khỏi RAM
+      window.location.reload();
     });
 
     // Mobile menu
@@ -520,6 +510,32 @@ ASMS.App = (() => {
     // Could be called periodically to update sidebar badges
   }
 
+  // ── Guard truy cập route theo phân quyền (RBAC) ─────────────────
+  // Path không có trong map => ai đăng nhập cũng vào được (dashboard, guide).
+  const ROUTE_GUARDS = {
+    '/tasks':            () => ASMS.Auth.canView('operations'),
+    '/project-templates':() => ASMS.Auth.canView('operations'),
+    '/customers':        () => ASMS.Auth.canView('customers'),
+    '/risk':             () => ASMS.Auth.canView('customers'),
+    '/tax-calendar':     () => ASMS.Auth.canView('tax'),
+    '/finance':          () => ASMS.Auth.canView('finance'),
+    '/debt':             () => ASMS.Auth.canView('finance'),
+    '/reports':          () => ASMS.Auth.canView('finance'),
+    '/employees':        () => ASMS.Auth.canView('payroll'),
+    '/payroll-report':   () => ASMS.Auth.canView('payroll'),
+    '/payroll-history':  () => ASMS.Auth.canView('payroll'),
+    '/salary-config':    () => ASMS.Auth.canDo('edit_salary_config'),
+    '/benefits-config':  () => ASMS.Auth.canDo('edit_salary_config'),
+    '/activity':         () => ASMS.Auth.canView('system'),
+    '/settings':         () => ASMS.Auth.canView('system'),
+    '/permissions':      () => ASMS.Auth.canDo('manage_roles')
+  };
+
+  function canAccessRoute(path) {
+    const g = ROUTE_GUARDS[path];
+    return g ? !!g() : true;
+  }
+
   function setupRoutes() {
     const P = ASMS.Pages;
     ASMS.Router.on('/dashboard', P.Dashboard);
@@ -537,10 +553,12 @@ ASMS.App = (() => {
     ASMS.Router.on('/payroll-history', P.PayrollHistory);
     ASMS.Router.on('/activity', P.Activity);
     ASMS.Router.on('/reports', P.Reports);
+    ASMS.Router.on('/guide', P.Guide);
     ASMS.Router.on('/settings', P.Settings);
+    ASMS.Router.on('/permissions', P.Roles);
   }
 
-  return { init, toggleTheme, showLogin, showApp, renderSidebar };
+  return { init, toggleTheme, showLogin, showApp, renderSidebar, canAccessRoute };
 })();
 
 // Boot

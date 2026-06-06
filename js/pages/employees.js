@@ -394,9 +394,9 @@ ASMS.Pages.Employees = {
           <div class="form-group">
             <label class="form-label">Vai trò hệ thống</label>
             <select class="form-select" id="emp-modal-role">
-              <option value="staff"   ${(emp.role||'staff') === 'staff'   ? 'selected' : ''}>👤 Nhân viên</option>
-              <option value="manager" ${emp.role === 'manager' ? 'selected' : ''}>👔 Quản lý</option>
-              <option value="admin"   ${emp.role === 'admin'   ? 'selected' : ''}>👑 Admin</option>
+              ${ASMS.Store.getAll('roleDefinitions').map(r =>
+                `<option value="${r.id}" ${(emp.role || 'staff') === r.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(r.name)}</option>`
+              ).join('')}
             </select>
           </div>
           <div class="form-group">
@@ -633,8 +633,8 @@ ASMS.Pages.Employees = {
             });
           });
 
-          // Tạo tài khoản đăng nhập
-          const createResult = ASMS.Auth.createUser({
+          // Tạo tài khoản đăng nhập (Firebase Auth + hồ sơ + vai trò)
+          const createResult = await ASMS.Auth.createUser({
             email:      email,
             phone:      empData.phone,
             fullName:   name,
@@ -805,29 +805,23 @@ ASMS.Pages.Employees = {
       return;
     }
 
-    const result = ASMS.Auth.adminResetPassword(linkedUser.id);
+    const result = await ASMS.Auth.adminResetPassword(linkedUser.id);
     if (!result.success) { ASMS.Utils.showNotification(result.error, 'error'); return; }
 
-    // Hiện modal với mật khẩu mới
+    // Firebase đã gửi email đặt lại mật khẩu
     const modal = ASMS.Utils.createModal({
-      title: `<i data-lucide="key" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Mật khẩu mới — ${ASMS.Utils.escapeHtml(emp.fullName)}`,
+      title: `<i data-lucide="mail" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Đã gửi email đặt lại — ${ASMS.Utils.escapeHtml(emp.fullName)}`,
       body: `
-        <p style="font-size:0.85rem;color:var(--color-text-secondary);margin-bottom:12px;">Mật khẩu tạm thời đã được tạo. Cấp cho nhân viên để đăng nhập lần đầu.</p>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <code id="resend-pwd-code" style="flex:1;font-size:1.2rem;font-weight:700;letter-spacing:3px;padding:10px 14px;background:var(--color-bg-tertiary);border:1px solid var(--color-border);border-radius:8px;color:var(--color-accent);">${result.rawPassword}</code>
-          <button id="resend-copy-btn" class="btn btn--sm btn--secondary"><i data-lucide="copy" style="width:14px;height:14px;"></i></button>
-        </div>
-        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:10px;">⚠ Nhân viên sẽ phải đổi mật khẩu khi đăng nhập.</p>
+        <p style="font-size:0.85rem;color:var(--color-text-secondary);line-height:1.7;">
+          Đã gửi <strong>email đặt lại mật khẩu</strong> tới:
+        </p>
+        <p style="font-size:0.95rem;font-weight:700;color:var(--color-accent);margin:10px 0;">${ASMS.Utils.escapeHtml(result.email)}</p>
+        <p style="font-size:0.78rem;color:var(--color-text-tertiary);">Nhân viên mở email và bấm liên kết để tự đặt mật khẩu mới. (Cần email thật để nhận thư.)</p>
       `,
-      footer: `<button class="btn btn--primary" data-modal-close>Đã ghi nhận</button>`
+      footer: `<button class="btn btn--primary" data-modal-close>Đã hiểu</button>`
     });
     modal.show();
     if (window.lucide) lucide.createIcons();
-    document.getElementById('resend-copy-btn')?.addEventListener('click', () => {
-      navigator.clipboard.writeText(result.rawPassword).then(() => {
-        ASMS.Utils.showNotification('Đã sao chép mật khẩu!', 'success');
-      });
-    });
   },
 
   _renderTimesheet() {

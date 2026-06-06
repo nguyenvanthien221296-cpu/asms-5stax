@@ -1,0 +1,86 @@
+rules_version = '2';
+
+// ============================================================
+//  5S Tax / ASMS — Firestore Security Rules (RBAC động, đa vai trò)
+// ============================================================
+//  Quyền TỔNG HỢP của mỗi user lưu sẵn ở roles/{uid}:
+//    { permissions: { module: {view,edit} }, actions:[...], isAdmin:bool }
+//  do app tính (union nhiều vai trò) và CHỈ admin ghi.
+//  Rules chỉ đọc roles/{uid} -> đơn giản, nhanh, hỗ trợ đa vai trò.
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function hasPerms() {
+      return signedIn() && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
+    }
+    function perms() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data;
+    }
+    function isAdmin() { return hasPerms() && perms().isAdmin == true; }
+    function canView(m) {
+      return isAdmin() || (hasPerms() && perms().permissions[m].view == true);
+    }
+    function canEdit(m) {
+      return isAdmin() || (hasPerms() && perms().permissions[m].edit == true);
+    }
+
+    // ── Vai trò người dùng (quyền tổng hợp) ─────────────────────
+    match /roles/{uid} {
+      allow read:  if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+    // ── Định nghĩa vai trò: ai đăng nhập cũng đọc (UI), chỉ admin ghi ──
+    match /roleDefinitions/{id} {
+      allow read:  if signedIn();
+      allow write: if isAdmin();
+    }
+    // ── Hồ sơ user: đọc khi đăng nhập; sửa hồ sơ mình hoặc người quản trị hệ thống ──
+    match /users/{id} {
+      allow read:   if signedIn();
+      allow create: if canEdit('system');
+      allow update: if canEdit('system') || (signedIn() && resource.data.authUid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // ── PHÂN HỆ: Công việc & Dự án ──────────────────────────────
+    match /tasks/{id}            { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+    match /sections/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+    match /projects/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+    match /projectTemplates/{id} { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+
+    // ── PHÂN HỆ: Khách hàng ─────────────────────────────────────
+    match /customers/{id} { allow read: if canView('customers'); allow write: if canEdit('customers'); }
+    match /risks/{id}     { allow read: if canView('customers'); allow write: if canEdit('customers'); }
+
+    // ── PHÂN HỆ: Tài chính ──────────────────────────────────────
+    match /invoices/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /expenses/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /payments/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /categories/{id}            { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /revenuePlans/{id}          { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /projectCostAllocations/{id}{ allow read: if canView('finance'); allow write: if canEdit('finance'); }
+
+    // ── PHÂN HỆ: Lương & Nhân sự ────────────────────────────────
+    // employees: cho mọi người ĐỌC (để hiện tên người được giao việc); chỉ HR sửa.
+    match /employees/{id}             { allow read: if signedIn();        allow write: if canEdit('payroll'); }
+    match /salaryComponents/{id}      { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+    match /employeeSalaryDetails/{id} { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+    match /benefits/{id}              { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+    match /employeeBenefits/{id}      { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+    match /payrollRecords/{id}        { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+    match /timesheets/{id}            { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
+
+    // ── PHÂN HỆ: Thuế ───────────────────────────────────────────
+    match /taxObligationTypes/{id}   { allow read: if canView('tax'); allow write: if canEdit('tax'); }
+    match /taxObligationConfigs/{id} { allow read: if canView('tax'); allow write: if canEdit('tax'); }
+    match /taxFilings/{id}           { allow read: if canView('tax'); allow write: if canEdit('tax'); }
+
+    // ── XUYÊN SUỐT: nhật ký & thông báo (mọi user đăng nhập) ────
+    match /activityLogs/{id}  { allow read, write: if signedIn(); }
+    match /notifications/{id} { allow read, write: if signedIn(); }
+
+  }
+}

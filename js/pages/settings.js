@@ -101,29 +101,6 @@ ASMS.Pages.Settings = {
                   </button>
                 </div>
               </div>
-              <div class="settings-item">
-                <div class="settings-item__info">
-                  <label class="settings-item__label">Nhập dữ liệu (JSON)</label>
-                  <p class="settings-item__desc">Khôi phục dữ liệu từ file JSON đã sao lưu. Dữ liệu hiện tại sẽ bị ghi đè!</p>
-                </div>
-                <div class="settings-item__control">
-                  <button class="btn btn--secondary" id="settings-import-json">
-                    <i data-lucide="upload" style="width:14px;height:14px;"></i> Nhập JSON
-                  </button>
-                  <input type="file" id="settings-import-file" accept=".json" style="display:none;">
-                </div>
-              </div>
-              <div class="settings-item" style="border-top: 1px solid var(--color-danger); padding-top: 16px;">
-                <div class="settings-item__info">
-                  <label class="settings-item__label" style="color:var(--color-danger);">Đặt lại dữ liệu</label>
-                  <p class="settings-item__desc">Xóa toàn bộ dữ liệu hiện tại và khôi phục dữ liệu mẫu ban đầu. Hành động này không thể hoàn tác!</p>
-                </div>
-                <div class="settings-item__control">
-                  <button class="btn btn--danger" id="settings-reset-data">
-                    <i data-lucide="trash-2" style="width:14px;height:14px;"></i> Đặt lại toàn bộ
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -320,17 +297,8 @@ ASMS.Pages.Settings = {
       }
     });
 
-    // Export JSON
+    // Export JSON (sao lưu)
     document.getElementById('settings-export-json')?.addEventListener('click', () => this._exportJSON());
-
-    // Import JSON
-    document.getElementById('settings-import-json')?.addEventListener('click', () => {
-      document.getElementById('settings-import-file')?.click();
-    });
-    document.getElementById('settings-import-file')?.addEventListener('change', (e) => this._importJSON(e));
-
-    // Reset data
-    document.getElementById('settings-reset-data')?.addEventListener('click', () => this._resetData());
 
     if (window.lucide) lucide.createIcons();
   },
@@ -426,60 +394,6 @@ ASMS.Pages.Settings = {
       ASMS.ActivityLog.log('Xuất dữ liệu JSON', 'system', 'Sao lưu toàn bộ dữ liệu hệ thống');
     } catch (e) {
       ASMS.Utils.showNotification('Lỗi xuất dữ liệu: ' + e.message, 'error');
-    }
-  },
-
-  async _importJSON(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const confirmed = await ASMS.Utils.showConfirm(
-      'Nhập dữ liệu từ file JSON?',
-      'Toàn bộ dữ liệu hiện tại sẽ bị ghi đè bằng dữ liệu từ file. Hành động này không thể hoàn tác!'
-    );
-
-    if (!confirmed) {
-      event.target.value = '';
-      return;
-    }
-
-    try {
-      const text = await file.text();
-      const data = JSON.parse(text);
-
-      // Basic validation: check if it looks like ASMS data
-      if (typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('File không đúng định dạng 5S Tax');
-      }
-
-      localStorage.setItem('asms_data', JSON.stringify(data));
-      ASMS.Store.init(); // Reload store
-
-      ASMS.Utils.showNotification('Đã nhập dữ liệu thành công! Trang sẽ được tải lại.', 'success');
-      ASMS.ActivityLog.log('Nhập dữ liệu JSON', 'system', `Khôi phục dữ liệu từ file: ${file.name}`);
-
-      setTimeout(() => window.location.reload(), 1500);
-    } catch (e) {
-      ASMS.Utils.showNotification('Lỗi nhập dữ liệu: ' + e.message, 'error');
-    }
-
-    event.target.value = '';
-  },
-
-  async _resetData() {
-    const confirmed = await ASMS.Utils.showConfirm(
-      'Đặt lại toàn bộ dữ liệu?',
-      'Tất cả dữ liệu hiện tại sẽ bị xóa và thay thế bằng dữ liệu mẫu ban đầu. Hành động này KHÔNG THỂ hoàn tác!'
-    );
-    if (!confirmed) return;
-    try {
-      ASMS.Store.clearAll();
-      ASMS.Store.seedData();
-      ASMS.Store.init();
-      ASMS.Utils.showNotification('Đã đặt lại dữ liệu thành công! Trang sẽ được tải lại.', 'success');
-      setTimeout(() => window.location.reload(), 1500);
-    } catch (e) {
-      ASMS.Utils.showNotification('Lỗi đặt lại dữ liệu: ' + e.message, 'error');
     }
   },
 
@@ -587,28 +501,24 @@ ASMS.Pages.Settings = {
         'Hệ thống sẽ tạo mật khẩu ngẫu nhiên. Nhân viên phải đổi mật khẩu khi đăng nhập lần tiếp theo.'
       );
       if (!confirmed) return;
-      const r = ASMS.Auth.adminResetPassword(uid);
+      const r = await ASMS.Auth.adminResetPassword(uid);
       if (!r.success) { ASMS.Utils.showNotification(r.error || 'Lỗi!', 'error'); return; }
-      // Hiện modal với mật khẩu mới
+      // Firebase đã gửi email đặt lại mật khẩu cho nhân viên
       const modal = ASMS.Utils.createModal({
-        title: `<i data-lucide="key" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Mật khẩu mới — ${ASMS.Utils.escapeHtml(r.fullName)}`,
+        title: `<i data-lucide="mail" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Đã gửi email đặt lại — ${ASMS.Utils.escapeHtml(r.fullName)}`,
         body: `
-          <p style="font-size:0.85rem;color:var(--color-text-secondary);margin-bottom:12px;">Cấp mật khẩu này cho nhân viên. Họ sẽ phải đổi khi đăng nhập.</p>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <code id="set-pwd-modal-code" style="flex:1;font-size:1.2rem;font-weight:700;letter-spacing:3px;padding:10px 14px;background:var(--color-bg-tertiary);border:1px solid var(--color-border);border-radius:8px;color:var(--color-accent);">${r.rawPassword}</code>
-            <button id="set-pwd-copy-btn" class="btn btn--sm btn--secondary"><i data-lucide="copy" style="width:14px;height:14px;"></i></button>
-          </div>
-          <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:10px;">Email: ${ASMS.Utils.escapeHtml(r.email)}</p>
+          <p style="font-size:0.85rem;color:var(--color-text-secondary);line-height:1.7;">
+            Hệ thống đã gửi <strong>email đặt lại mật khẩu</strong> tới:
+          </p>
+          <p style="font-size:0.95rem;font-weight:700;color:var(--color-accent);margin:10px 0;">${ASMS.Utils.escapeHtml(r.email)}</p>
+          <p style="font-size:0.78rem;color:var(--color-text-tertiary);">
+            Nhân viên mở email, bấm liên kết để tự đặt mật khẩu mới. (Email phải là địa chỉ thật để nhận được thư.)
+          </p>
         `,
-        footer: `<button class="btn btn--primary" data-modal-close>Đã ghi nhận</button>`
+        footer: `<button class="btn btn--primary" data-modal-close>Đã hiểu</button>`
       });
       modal.show();
       if (window.lucide) lucide.createIcons();
-      document.getElementById('set-pwd-copy-btn')?.addEventListener('click', () => {
-        navigator.clipboard.writeText(r.rawPassword).then(() => {
-          ASMS.Utils.showNotification('Đã sao chép!', 'success');
-        });
-      });
       this._renderUsersTable();
     };
     document.querySelectorAll('.btn-user-resend').forEach(btn => {
@@ -652,9 +562,9 @@ ASMS.Pages.Settings = {
           <div>
             <label class="form-label">Vai trò</label>
             <select id="nu-role" class="form-select">
-              <option value="staff">👤 Nhân viên</option>
-              <option value="manager">👔 Quản lý</option>
-              <option value="admin">👑 Admin</option>
+              ${ASMS.Store.getAll('roleDefinitions').map(r =>
+                `<option value="${r.id}" ${r.id === 'staff' ? 'selected' : ''}>${ASMS.Utils.escapeHtml(r.name)}</option>`
+              ).join('')}
             </select>
           </div>
           <div>
@@ -695,8 +605,14 @@ ASMS.Pages.Settings = {
       if (!fullName) { errEl.textContent = 'Vui lòng nhập họ và tên.'; errEl.style.display = ''; return; }
       if (!email)    { errEl.textContent = 'Vui lòng nhập email.';     errEl.style.display = ''; return; }
 
-      const createResult = ASMS.Auth.createUser({ email, phone, fullName, role, employeeId: empId || null });
-      if (!createResult.success) { errEl.textContent = createResult.error; errEl.style.display = ''; return; }
+      const submitBtnEarly = document.getElementById('btn-nu-submit');
+      if (submitBtnEarly) { submitBtnEarly.disabled = true; submitBtnEarly.textContent = 'Đang tạo...'; }
+      const createResult = await ASMS.Auth.createUser({ email, phone, fullName, role, employeeId: empId || null });
+      if (!createResult.success) {
+        errEl.textContent = createResult.error; errEl.style.display = '';
+        if (submitBtnEarly) { submitBtnEarly.disabled = false; submitBtnEarly.innerHTML = '<i data-lucide="user-plus" style="width:14px;height:14px;margin-right:5px;"></i> Tạo tài khoản'; if (window.lucide) lucide.createIcons(); }
+        return;
+      }
 
       // Hiện mật khẩu tạm thời
       const submitBtn = document.getElementById('btn-nu-submit');
@@ -773,12 +689,13 @@ ASMS.Pages.Settings = {
             <input type="text" id="eu-bankname" class="form-input" placeholder="Vietcombank, BIDV, …" value="${ASMS.Utils.escapeHtml(user.bankName||'')}">
           </div>
           <div style="grid-column:1/-1;border-top:1px solid var(--color-border);padding-top:14px;">
-            <label class="form-label" style="margin-bottom:6px;">Vai trò</label>
+            <label class="form-label" style="margin-bottom:6px;">Vai trò <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(có thể chọn nhiều — quyền = hợp của các vai trò)</span></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              ${['staff','manager','admin'].map(r => {
-                const labels = { staff:'👤 Nhân viên', manager:'👔 Quản lý', admin:'👑 Admin' };
-                return `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;border:1px solid var(--color-border);border-radius:8px;font-size:0.82rem;${user.role===r?'background:var(--color-accent-bg);border-color:var(--color-accent);color:var(--color-accent);':''}">
-                  <input type="radio" name="eu-role" value="${r}" ${user.role===r?'checked':''} style="margin:0;"> ${labels[r]}
+              ${ASMS.Store.getAll('roleDefinitions').map(rd => {
+                const r = rd.id;
+                const has = (ASMS.Permissions.rolesOf(user)).includes(r);
+                return `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;border:1px solid var(--color-border);border-radius:8px;font-size:0.82rem;${has?'background:var(--color-accent-bg);border-color:var(--color-accent);color:var(--color-accent);':''}">
+                  <input type="checkbox" class="eu-role" value="${r}" ${has?'checked':''} style="margin:0;"> ${ASMS.Utils.escapeHtml(rd.name)}
                 </label>`;
               }).join('')}
             </div>
@@ -794,7 +711,7 @@ ASMS.Pages.Settings = {
     modal.show();
 
     document.getElementById('btn-eu-save')?.addEventListener('click', () => {
-      const role = document.querySelector('input[name="eu-role"]:checked')?.value;
+      const roleIds = [...document.querySelectorAll('.eu-role:checked')].map(c => c.value);
       ASMS.Auth.updateProfile(userId, {
         fullName:    document.getElementById('eu-fullname').value.trim(),
         phone:       document.getElementById('eu-phone').value.trim(),
@@ -805,7 +722,10 @@ ASMS.Pages.Settings = {
         bankAccount: document.getElementById('eu-bankaccount').value.trim(),
         bankName:    document.getElementById('eu-bankname').value.trim()
       });
-      if (role) ASMS.Auth.setUserRole(userId, role);
+      if (roleIds.length) {
+        const rr = ASMS.Auth.setUserRoles(userId, roleIds);
+        if (rr && rr.error) { ASMS.Utils.showNotification(rr.error, 'error'); return; }
+      }
       ASMS.Utils.showNotification('Đã cập nhật thông tin người dùng.', 'success');
       modal.hide();
       this._renderUsersTable();

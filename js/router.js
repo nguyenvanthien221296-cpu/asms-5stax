@@ -35,6 +35,24 @@ ASMS.Router = (() => {
     // Find matching route
     const handler = routes[hash];
     if (handler) {
+      // Guard phân quyền: chặn render nếu vai trò không có quyền truy cập
+      if (window.ASMS.App && ASMS.App.canAccessRoute && !ASMS.App.canAccessRoute(hash)) {
+        currentPage = null;
+        contentEl.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state__icon"><i data-lucide="shield-x"></i></div>
+            <h3 class="empty-state__title">Không có quyền truy cập</h3>
+            <p class="empty-state__text">Tài khoản của bạn không được cấp quyền vào mục này. Liên hệ quản trị viên nếu cần.</p>
+            <button class="btn btn--primary" onclick="ASMS.Router.navigate('/dashboard')">
+              <i data-lucide="home"></i> Về Trang chủ
+            </button>
+          </div>
+        `;
+        document.querySelectorAll('.sidebar__nav-item').forEach(item => item.classList.remove('sidebar__nav-item--active'));
+        updateHeaderTitle(hash);
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
       currentPage = handler;
       contentEl.innerHTML = handler.render();
       if (handler.init) handler.init();
@@ -84,7 +102,9 @@ ASMS.Router = (() => {
       '/payroll-history': 'Lịch sử Lương',
       '/activity': 'Nhật ký Hoạt động',
       '/reports': 'Báo cáo',
-      '/settings': 'Cài đặt'
+      '/guide': 'Hướng dẫn & Cẩm nang',
+      '/settings': 'Cài đặt',
+      '/permissions': 'Phân quyền'
     };
     const headerTitle = document.getElementById('header-page-title');
     if (headerTitle) {

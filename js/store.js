@@ -8,6 +8,94 @@ ASMS.Store = (() => {
   const STORAGE_KEY = 'asms_data';
   let data = {};
 
+  // ========================================
+  // FIRESTORE INTEGRATION
+  // Danh sách collection tường minh (Firestore client không tự liệt kê được)
+  // ========================================
+  const COLLECTIONS = [
+    'activityLogs', 'benefits', 'categories', 'customers',
+    'employeeBenefits', 'employeeSalaryDetails', 'employees', 'expenses',
+    'invoices', 'notifications', 'payments', 'payrollRecords',
+    'projectCostAllocations', 'projectTemplates', 'projects', 'revenuePlans',
+    'risks', 'salaryComponents', 'sections', 'tasks',
+    'taxFilings', 'taxObligationConfigs', 'taxObligationTypes', 'timesheets',
+    'users', 'roleDefinitions'
+  ];
+
+  const _db = () => (window.ASMS.fb && window.ASMS.fb.db) || null;
+
+  // Firestore không lưu được `undefined` và object phức tạp -> làm sạch bằng JSON round-trip
+  function _clean(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  // Ghi 1 document (fire-and-forget; Firestore SDK tự hàng đợi khi offline)
+  function _fsSet(collection, item) {
+    const d = _db();
+    if (!d || !item || item.id == null) return;
+    d.collection(collection).doc(String(item.id)).set(_clean(item))
+      .catch(e => console.error('[FS] set lỗi', collection, item.id, e));
+  }
+
+  function _fsDelete(collection, id) {
+    const d = _db();
+    if (!d || id == null) return;
+    d.collection(collection).doc(String(id)).delete()
+      .catch(e => console.error('[FS] delete lỗi', collection, id, e));
+  }
+
+  // Tải dữ liệu ban đầu + gắn realtime listener trong 1 lần.
+  // Trả về Promise resolve khi TẤT CẢ collection đã có snapshot đầu tiên.
+  let _syncStarted = false;
+  function _startSync() {
+    const d = _db();
+    if (!d) return Promise.reject(new Error('Firestore chưa sẵn sàng'));
+    if (_syncStarted) return Promise.resolve();
+    _syncStarted = true;
+
+    return Promise.all(COLLECTIONS.map(name => new Promise((resolve) => {
+      let first = true;
+      d.collection(name).onSnapshot(snap => {
+        data[name] = snap.docs.map(doc => doc.data());
+        if (first) {
+          first = false;
+          resolve();
+        } else {
+          // Cập nhật từ user khác / thiết bị khác
+          saveToStorage();
+          window.dispatchEvent(new CustomEvent('asms:dataChanged', { detail: { collection: name } }));
+        }
+      }, err => {
+        // Bị Security Rules từ chối (vai trò không đủ) -> coi collection rỗng, KHÔNG vỡ app.
+        if (err && err.code === 'permission-denied') {
+          console.warn('[FS] không có quyền đọc:', name, '(coi như rỗng)');
+        } else {
+          console.error('[FS] listen lỗi', name, err);
+        }
+        ensureCollection(name);
+        if (first) { first = false; resolve(); }
+      });
+    })));
+  }
+
+  // Đẩy toàn bộ dữ liệu seed hiện có trong RAM lên Firestore (chỉ chạy lần đầu khi DB trống)
+  async function _seedToFirestore() {
+    const d = _db();
+    if (!d) return;
+    for (const name of COLLECTIONS) {
+      const items = data[name] || [];
+      for (let i = 0; i < items.length; i += 400) {
+        const batch = d.batch();
+        items.slice(i, i + 400).forEach(item => {
+          if (item && item.id != null) {
+            batch.set(d.collection(name).doc(String(item.id)), _clean(item));
+          }
+        });
+        await batch.commit();
+      }
+    }
+  }
+
   function loadFromStorage() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -60,6 +148,7 @@ ASMS.Store = (() => {
       }
 
       saveToStorage();
+      _fsSet('tasks', parent);
 
       // Recursive rollup if parent itself has a parent
       if (parent.parentId) {
@@ -108,6 +197,7 @@ ASMS.Store = (() => {
     };
     data[collection].push(newItem);
     saveToStorage();
+    _fsSet(collection, newItem);
 
     // Trigger rollup if task is a subtask
     if (collection === 'tasks' && newItem.parentId) {
@@ -129,6 +219,7 @@ ASMS.Store = (() => {
       updatedAt: new Date().toISOString()
     };
     saveToStorage();
+    _fsSet(collection, data[collection][index]);
 
     // Trigger rollup if task is a subtask
     if (collection === 'tasks') {
@@ -159,6 +250,7 @@ ASMS.Store = (() => {
 
     data[collection].splice(index, 1);
     saveToStorage();
+    _fsDelete(collection, id);
 
     // Trigger rollup for old parent if subtask is deleted
     if (collection === 'tasks' && originalItem.parentId) {
@@ -242,7 +334,7 @@ ASMS.Store = (() => {
     data.users = [
       {
         id: 'USR-001', username: 'admin', email: 'admin@asms.vn', phone: '0900000001',
-        employeeCode: '', password: 'admin123',
+        employeeCode: '',
         fullName: 'Giám đốc', role: 'admin', avatar: 'GĐ', color: '#58a6ff', employeeId: null,
         dateOfBirth: '1975-05-20', gender: 'male', nationalId: '079075012345',
         address: 'TP. Hồ Chí Minh', bankAccount: '1234567890', bankName: 'Vietcombank',
@@ -251,7 +343,7 @@ ASMS.Store = (() => {
       },
       {
         id: 'USR-002', username: 'huong', email: 'huong.le@asms.vn', phone: '0901234567',
-        employeeCode: 'NV-001', password: '123456',
+        employeeCode: 'NV-001',
         fullName: 'Lê Thị Hương', role: 'manager', avatar: 'LH', color: '#58a6ff', employeeId: 'NV-001',
         dateOfBirth: '1990-03-15', gender: 'female', nationalId: '079090034567',
         address: '123 Nguyễn Huệ, Q.1, TP.HCM', bankAccount: '9876543210', bankName: 'Techcombank',
@@ -260,7 +352,7 @@ ASMS.Store = (() => {
       },
       {
         id: 'USR-003', username: 'tuan', email: 'tuan.pham@asms.vn', phone: '0902345678',
-        employeeCode: 'NV-002', password: '123456',
+        employeeCode: 'NV-002',
         fullName: 'Phạm Minh Tuấn', role: 'staff', avatar: 'PT', color: '#3fb950', employeeId: 'NV-002',
         dateOfBirth: '1995-08-22', gender: 'male', nationalId: '079095056789',
         address: '456 Lê Văn Sỹ, Q.3, TP.HCM', bankAccount: '1111222233', bankName: 'BIDV',
@@ -269,7 +361,7 @@ ASMS.Store = (() => {
       },
       {
         id: 'USR-004', username: 'ha', email: 'ha.nguyen@asms.vn', phone: '0903456789',
-        employeeCode: 'NV-003', password: '123456',
+        employeeCode: 'NV-003',
         fullName: 'Nguyễn Thanh Hà', role: 'staff', avatar: 'NH', color: '#a371f7', employeeId: 'NV-003',
         dateOfBirth: '1997-11-08', gender: 'female', nationalId: '079097078901',
         address: '789 Đinh Tiên Hoàng, Bình Thạnh, TP.HCM', bankAccount: '4444555566', bankName: 'Agribank',
@@ -277,9 +369,6 @@ ASMS.Store = (() => {
         createdAt: '2024-02-01T00:00:00', updatedAt: '2026-05-01T00:00:00'
       },
     ];
-
-    // Verification tokens (OTP cho xác thực email & reset mật khẩu)
-    data.verificationTokens = [];
 
     // Tasks (including Subtasks, Projects, and Lark Task properties)
     data.tasks = [
@@ -902,77 +991,72 @@ ASMS.Store = (() => {
     ];
   }
 
-  // Initialize
-  function init() {
-    // Clear and force re-seed to load new Lark task schema
-    loadFromStorage();
-    if (!data.projects || !isInitialized()) {
-      clearAll();
-      seedData();
-    }
-    // Migrate: add sections if not present yet
-    if (!data.sections || data.sections.length === 0) {
-      seedData();
-    }
-    // Migrate: re-seed if activityLogs don't have the new journal schema (relatedType field)
-    if (!data.activityLogs || data.activityLogs.length < 10 ||
-        (data.activityLogs[0] && !('relatedType' in data.activityLogs[0]))) {
-      data.activityLogs = [];
-      seedData();
-    }
-    // Migrate: re-seed if users don't have new v2 schema (email field)
-    if (!data.users || !data.users[0] || !('email' in data.users[0])) {
-      seedData();
-    }
-    // Ensure verificationTokens collection exists
-    if (!data.verificationTokens) {
-      data.verificationTokens = [];
-      saveToStorage();
-    }
-    // Migrate: ensure new salary management collections exist
-    if (!data.salaryComponents || data.salaryComponents.length === 0 ||
-        !data.employeeSalaryDetails || data.employeeSalaryDetails.length === 0 ||
-        !data.benefits || data.benefits.length === 0 ||
-        !data.employeeBenefits || !data.payrollRecords) {
-      seedData();
-    }
-    // Ensure all collections are initialized
-    ensureCollection('salaryComponents');
-    ensureCollection('employeeSalaryDetails');
-    ensureCollection('benefits');
-    ensureCollection('employeeBenefits');
-    ensureCollection('payrollRecords');
-    ensureCollection('projectCostAllocations');
-    ensureCollection('timesheets');
-    ensureCollection('notifications');
+  // Đảm bảo các mẫu/danh mục mặc định tồn tại; chỉ ghi lên Firestore những bản GHI MỚI.
+  function ensureDefaults() {
+    COLLECTIONS.forEach(ensureCollection);
 
-    // Migrate: gộp các mẫu dự án hệ thống còn thiếu theo id (giữ nguyên mẫu tự tạo)
-    ensureCollection('projectTemplates');
-    const existingTpls = data.projectTemplates || [];
-    const existingTplIds = new Set(existingTpls.map(t => t.id));
-    let tplAdded = false;
+    // Mẫu dự án hệ thống còn thiếu (giữ nguyên mẫu tự tạo)
+    const existingTplIds = new Set((data.projectTemplates || []).map(t => t.id));
     buildDefaultProjectTemplates().forEach(def => {
-      if (!existingTplIds.has(def.id)) { existingTpls.push(def); tplAdded = true; }
+      if (!existingTplIds.has(def.id)) {
+        data.projectTemplates.push(def);
+        _fsSet('projectTemplates', def);
+      }
     });
-    data.projectTemplates = existingTpls;
-    if (tplAdded) saveToStorage();
 
-    // Migrate: thuế — danh mục loại + cấu hình KH + bản ghi nộp
-    ensureCollection('taxObligationTypes');
-    ensureCollection('taxObligationConfigs');
-    ensureCollection('taxFilings');
-    const existTypes = data.taxObligationTypes || [];
-    const existTypeIds = new Set(existTypes.map(t => t.id));
-    let typeAdded = false;
+    // Danh mục loại nghĩa vụ thuế còn thiếu
+    const existTypeIds = new Set((data.taxObligationTypes || []).map(t => t.id));
     buildDefaultTaxObligationTypes().forEach(def => {
-      if (!existTypeIds.has(def.id)) { existTypes.push(def); typeAdded = true; }
+      if (!existTypeIds.has(def.id)) {
+        data.taxObligationTypes.push(def);
+        _fsSet('taxObligationTypes', def);
+      }
     });
-    data.taxObligationTypes = existTypes;
+
+    // Cấu hình nghĩa vụ thuế mặc định (chỉ khi chưa có)
     if (!data.taxObligationConfigs || data.taxObligationConfigs.length === 0) {
       data.taxObligationConfigs = buildDefaultTaxConfigs();
-      typeAdded = true;
+      data.taxObligationConfigs.forEach(cfg => _fsSet('taxObligationConfigs', cfg));
     }
-    if (typeAdded) saveToStorage();
+
+    // Vai trò mặc định (RBAC) — seed khi chưa có. Chỉ admin ghi được lên Firestore
+    // (rules), nên thực tế sẽ được seed lần đầu admin đăng nhập.
+    if ((!data.roleDefinitions || data.roleDefinitions.length === 0) &&
+        window.ASMS.Permissions && ASMS.Permissions.buildDefaultRoleDefinitions) {
+      data.roleDefinitions = ASMS.Permissions.buildDefaultRoleDefinitions();
+      data.roleDefinitions.forEach(def => _fsSet('roleDefinitions', def));
+    }
+  }
+
+  // Initialize — BẤT ĐỒNG BỘ: tải Firestore -> RAM, seed lần đầu nếu DB trống.
+  async function init() {
+    // Cache cục bộ để có fallback offline
+    loadFromStorage();
+
+    try {
+      await _startSync(); // tải toàn bộ collection từ Firestore + gắn realtime
+    } catch (e) {
+      console.error('[Store] Không kết nối được Firestore, dùng cache offline:', e);
+      // Vẫn cho app chạy bằng dữ liệu cache (chỉ đọc) nếu mất mạng
+      return;
+    }
+
+    // DB trống (lần đầu triển khai) -> seed dữ liệu mẫu rồi đẩy lên Firestore
+    const isEmpty = !(data.users && data.users.length) ||
+                    !(data.customers && data.customers.length) ||
+                    !(data.projects && data.projects.length);
+
+    if (isEmpty) {
+      console.log('[Store] Firestore trống -> seed dữ liệu mẫu lần đầu...');
+      seedData();        // điền data trong RAM
+      ensureDefaults();  // bổ sung mẫu/danh mục mặc định
+      await _seedToFirestore();
+      console.log('[Store] Đã seed xong lên Firestore.');
+    } else {
+      ensureDefaults();  // chỉ bổ sung bản ghi mặc định còn thiếu
+    }
+
+    saveToStorage();
   }
 
   return {

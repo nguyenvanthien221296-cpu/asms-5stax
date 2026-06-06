@@ -719,9 +719,9 @@ ASMS.Pages.Dashboard = {
             <div class="dashboard-performance-item">
               <div class="dashboard-performance-item__info">
                 <div class="dashboard-performance-item__avatar">
-                  ${p.employee.avatar
+                  ${(p.employee.avatar && /^(https?:|data:)/.test(p.employee.avatar))
                     ? `<img src="${ASMS.Utils.escapeHtml(p.employee.avatar)}" alt="">`
-                    : `<span>${(p.employee.fullName || '?').charAt(0).toUpperCase()}</span>`
+                    : `<span>${ASMS.Utils.escapeHtml(p.employee.avatar || (p.employee.fullName || '?').charAt(0).toUpperCase())}</span>`
                   }
                 </div>
                 <div>
