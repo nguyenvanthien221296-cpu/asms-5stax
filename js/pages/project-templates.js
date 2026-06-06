@@ -15,9 +15,9 @@ ASMS.Pages.ProjectTemplates = {
           <p style="color: var(--text-secondary); margin-top: 4px;">Tạo nhanh một dự án đầy đủ nhóm việc & checklist từ quy trình chuẩn — rồi tùy chỉnh theo khách hàng</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn--secondary" id="tpl-save-from-project-btn">
+          ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--secondary" id="tpl-save-from-project-btn">
             <i data-lucide="bookmark-plus"></i> Lưu dự án thành mẫu
-          </button>
+          </button>` : ''}
         </div>
       </div>
       <div class="page-content">
@@ -86,10 +86,10 @@ ASMS.Pages.ProjectTemplates = {
               <button class="btn btn--secondary btn--sm tpl-preview-btn" data-id="${tpl.id}" style="flex:1;">
                 <i data-lucide="eye" style="width:14px;height:14px;"></i> Xem trước
               </button>
-              <button class="btn btn--primary btn--sm tpl-create-btn" data-id="${tpl.id}" style="flex:1;">
+              ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--primary btn--sm tpl-create-btn" data-id="${tpl.id}" style="flex:1;">
                 <i data-lucide="plus" style="width:14px;height:14px;"></i> Tạo dự án
               </button>
-              ${tpl.builtIn ? '' : `<button class="btn btn--sm tpl-delete-btn" data-id="${tpl.id}" title="Xóa mẫu" style="color:var(--color-danger);border:1px solid var(--color-border);background:transparent;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>`}
+              ${tpl.builtIn ? '' : `<button class="btn btn--sm tpl-delete-btn" data-id="${tpl.id}" title="Xóa mẫu" style="color:var(--color-danger);border:1px solid var(--color-border);background:transparent;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>`}` : ''}
             </div>
           </div>`;
         }).join('')}

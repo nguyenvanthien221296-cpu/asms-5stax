@@ -168,9 +168,31 @@ ASMS.Store = (() => {
     return data[collection].find(item => item.id === id) || null;
   }
 
+  // ─── Chặn ghi theo phân quyền (defense-in-depth, khớp Security Rules) ──
+  // Trả false nếu user hiện tại KHÔNG có quyền sửa phân hệ chứa collection.
+  let _denyNotifyAt = 0;
+  function _canWrite(collection, id) {
+    const A = window.ASMS.Auth, P = window.ASMS.Permissions;
+    if (!A || !A.getCurrentUser || !P) return true;
+    const u = A.getCurrentUser();
+    if (!u) return true; // chưa đăng nhập / thao tác hệ thống -> để Security Rules quyết
+    const mod = P.moduleOfCollection(collection);
+    if (!mod) return true; // collection xuyên suốt (logs, notifications, roles...) -> rules lo
+    if (collection === 'users' && id != null && id === u.id) return true; // tự sửa hồ sơ mình
+    return A.canEdit(mod);
+  }
+  function _denyWrite() {
+    const now = Date.now();
+    if (now - _denyNotifyAt > 1500 && window.ASMS.Utils && ASMS.Utils.showNotification) {
+      ASMS.Utils.showNotification('Bạn không có quyền thực hiện thao tác này.', 'error');
+      _denyNotifyAt = now;
+    }
+  }
+
   function add(collection, item) {
+    if (!_canWrite(collection, item && item.id)) { _denyWrite(); return null; }
     ensureCollection(collection);
-    
+
     let id = item.id;
     if (!id) {
       const prefixMap = { customers: 'KH', revenuePlans: 'RPL' };
@@ -208,6 +230,7 @@ ASMS.Store = (() => {
   }
 
   function update(collection, id, updates) {
+    if (!_canWrite(collection, id)) { _denyWrite(); return null; }
     ensureCollection(collection);
     const index = data[collection].findIndex(item => item.id === id);
     if (index === -1) return null;
@@ -236,6 +259,7 @@ ASMS.Store = (() => {
   }
 
   function remove(collection, id) {
+    if (!_canWrite(collection, id)) { _denyWrite(); return false; }
     ensureCollection(collection);
     const index = data[collection].findIndex(item => item.id === id);
     if (index === -1) return false;

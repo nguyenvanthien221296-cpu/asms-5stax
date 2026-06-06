@@ -135,7 +135,7 @@ ASMS.Pages.TaxCalendar = {
           <option value="pending"   ${this._fStatus === 'pending' ? 'selected' : ''}>Chưa nộp</option>
           <option value="submitted" ${this._fStatus === 'submitted' ? 'selected' : ''}>Đã nộp</option>
         </select>
-        <button class="btn btn--primary btn--sm" id="tax-bulk-create" style="margin-left:auto;"><i data-lucide="zap" style="width:14px;height:14px;"></i> Tạo việc cho kỳ sắp đến hạn</button>
+        ${ASMS.Auth.canEdit('tax') ? `<button class="btn btn--primary btn--sm" id="tax-bulk-create" style="margin-left:auto;"><i data-lucide="zap" style="width:14px;height:14px;"></i> Tạo việc cho kỳ sắp đến hạn</button>` : ''}
       </div>`;
 
     if (deadlines.length === 0) {
@@ -156,12 +156,14 @@ ASMS.Pages.TaxCalendar = {
             <td style="color:var(--text-secondary);font-size:0.85rem;">${ASMS.Utils.escapeHtml(d.periodLabel)}</td>
             <td>${this._statusBadge(d._status, d.dueDate)}</td>
             <td style="white-space:nowrap;text-align:right;">
+              ${ASMS.Auth.canEdit('tax') ? `
               <button class="btn btn--xs ${submitted ? 'btn--secondary' : 'btn--success'} tax-toggle-submit" ${this._dlAttrs(d)} style="padding:3px 8px;font-size:0.72rem;">
                 ${submitted ? '↺ Hủy nộp' : '✓ Đã nộp'}
               </button>
               ${hasTask
                 ? '<span style="font-size:0.72rem;color:var(--color-success);margin-left:6px;">● Đã có việc</span>'
-                : `<button class="btn btn--xs btn--ghost tax-create-task" ${this._dlAttrs(d)} style="padding:3px 8px;font-size:0.72rem;border:1px solid var(--color-border);margin-left:6px;">+ Tạo việc</button>`}
+                : `<button class="btn btn--xs btn--ghost tax-create-task" ${this._dlAttrs(d)} style="padding:3px 8px;font-size:0.72rem;border:1px solid var(--color-border);margin-left:6px;">+ Tạo việc</button>`}`
+              : `<span style="font-size:0.72rem;color:${submitted ? 'var(--color-success)' : 'var(--color-text-tertiary)'};">${submitted ? '✓ Đã nộp' : 'Chưa nộp'}</span>`}
             </td>
           </tr>`;
       }).join('');
@@ -267,7 +269,7 @@ ASMS.Pages.TaxCalendar = {
       return `<tr>
         <td style="white-space:nowrap;font-weight:600;">${ASMS.Utils.escapeHtml(cname(c))}</td>
         ${cells}
-        <td style="text-align:right;"><button class="btn btn--xs btn--secondary tax-cfg-edit" data-cust="${c.id}" style="padding:3px 8px;font-size:0.72rem;">Sửa</button></td>
+        <td style="text-align:right;">${ASMS.Auth.canEdit('tax') ? `<button class="btn btn--xs btn--secondary tax-cfg-edit" data-cust="${c.id}" style="padding:3px 8px;font-size:0.72rem;">Sửa</button>` : '—'}</td>
       </tr>`;
     }).join('');
 

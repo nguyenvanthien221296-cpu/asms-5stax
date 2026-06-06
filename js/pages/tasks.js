@@ -79,9 +79,9 @@ ASMS.Pages.Tasks = {
           <div>
             <div class="tsb-section-title" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; padding: 0 6px;">
               <span style="font-size: 0.68rem; font-weight: 700; color: var(--color-text-tertiary); letter-spacing: 0.6px; text-transform: uppercase; white-space:nowrap; overflow:hidden;">DỰ ÁN / CLIENTS</span>
-              <button class="btn btn--icon btn--ghost" id="btn-add-project" style="width:18px;height:18px;padding:0;flex-shrink:0;" title="Tạo dự án mới">
+              ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--icon btn--ghost" id="btn-add-project" style="width:18px;height:18px;padding:0;flex-shrink:0;" title="Tạo dự án mới">
                 <i data-lucide="plus" style="width:12px;height:12px;"></i>
-              </button>
+              </button>` : ''}
             </div>
             <div style="display: flex; flex-direction: column; gap: 2px;">
               <button class="btn-sidebar-filter ${this._currentSidebarFilter === 'project_progress' ? 'active' : ''}" data-filter="project_progress" title="Báo cáo tiến độ dự án">
@@ -1076,9 +1076,9 @@ ASMS.Pages.Tasks = {
               <button class="proj-dots-btn" data-proj-id="${proj.id}" title="Tùy chọn">
                 <i data-lucide="more-horizontal" style="width:13px;height:13px;pointer-events:none;"></i>
               </button>
-              <button class="proj-addchild-btn" data-proj-id="${proj.id}" title="Thêm dự án con">
+              ${ASMS.Auth.canEdit('operations') ? `<button class="proj-addchild-btn" data-proj-id="${proj.id}" title="Thêm dự án con">
                 <i data-lucide="plus" style="width:13px;height:13px;pointer-events:none;"></i>
-              </button>
+              </button>` : ''}
             </div>
           </div>
           ${hasKids ? `
@@ -1169,9 +1169,9 @@ ASMS.Pages.Tasks = {
           <button class="btn btn--secondary btn--sm" id="btn-export-tasks" style="padding: 8px 12px; font-size:0.8rem;" title="Xuất toàn bộ công việc hiện tại ra file Excel">
             <i data-lucide="download" style="width:14px;height:14px;"></i> Xuất Excel
           </button>
-          <button class="btn btn--primary btn--sm" id="btn-add-task" style="padding: 8px 12px; font-size:0.8rem;" title="Thêm một công việc mới thủ công">
+          ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--primary btn--sm" id="btn-add-task" style="padding: 8px 12px; font-size:0.8rem;" title="Thêm một công việc mới thủ công">
             <i data-lucide="plus" style="width:14px;height:14px;"></i> Thêm công việc
-          </button>
+          </button>` : ''}
         </div>
       </div>
 
@@ -1449,8 +1449,9 @@ ASMS.Pages.Tasks = {
                   ${colDefs.map(c => cellFor[c.id] || '<td>—</td>').join('')}
                   <td style="padding:10px 12px;text-align:center;">
                     <div class="task-row-actions" style="display:flex;justify-content:center;gap:4px;opacity:0;transition:opacity 0.15s;">
+                      ${ASMS.Auth.canEdit('operations') ? `
                       <button class="btn btn--sm btn--icon task-btn-edit" data-id="${t.id}" title="Sửa"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>
-                      <button class="btn btn--sm btn--icon btn--danger task-btn-delete" data-id="${t.id}" title="Xóa"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
+                      <button class="btn btn--sm btn--icon btn--danger task-btn-delete" data-id="${t.id}" title="Xóa"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
                     </div>
                   </td>
                 </tr>`;
@@ -1778,7 +1779,7 @@ ASMS.Pages.Tasks = {
             <button id="btn-proj-excel-export" data-proj-id="${projId}" style="padding:5px 10px;background:none;border:1px solid var(--color-border);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;" title="Xuất toàn bộ công việc của dự án ra Excel">
               <i data-lucide="download" style="width:12px;height:12px;"></i> Xuất Excel
             </button>
-            ${(tab==='tasks'||tab==='kanban'||tab==='gantt')?`
+            ${ASMS.Auth.canEdit('operations') && (tab==='tasks'||tab==='kanban'||tab==='gantt')?`
             <button class="btn btn--primary btn--sm" id="btn-add-task" style="padding:5px 10px;font-size:0.75rem;display:flex;align-items:center;gap:4px;">
               <i data-lucide="plus" style="width:12px;height:12px;"></i> Task
             </button>`:''}
@@ -1788,9 +1789,9 @@ ASMS.Pages.Tasks = {
               ${{all:'Tất cả tác vụ',active:'Đang diễn ra',completed:'Đã hoàn thành'}[this._projCompletionFilter]}
               ${this._projCompletionFilter!=='all'?'<span style="width:6px;height:6px;border-radius:50%;background:var(--color-accent);flex-shrink:0;"></span>':''}
             </button>
-            <button id="btn-add-section" style="padding:5px 10px;background:none;border:1px dashed var(--color-border);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;">
+            ${ASMS.Auth.canEdit('operations') ? `<button id="btn-add-section" style="padding:5px 10px;background:none;border:1px dashed var(--color-border);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;">
               <i data-lucide="folder-plus" style="width:12px;height:12px;"></i> Nhóm
-            </button>
+            </button>` : ''}
             <button id="btn-proj-col-customize" style="padding:5px 10px;background:none;border:1px solid var(--color-border);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;"
               onmouseenter="this.style.borderColor='var(--color-accent)';this.style.color='var(--color-accent)'"
               onmouseleave="this.style.borderColor='var(--color-border)';this.style.color='var(--color-text-secondary)'"
@@ -5845,7 +5846,7 @@ ASMS.Pages.Tasks = {
     );
     if (!confirmed) return;
 
-    ASMS.Store.remove('tasks', taskId);
+    if (!ASMS.Store.remove('tasks', taskId)) return; // bị chặn quyền -> Store đã báo lỗi
     ASMS.ActivityLog.log('Xóa công việc', 'task', `Xóa vĩnh viễn công việc "${task.title}"`, taskId);
     ASMS.Utils.showNotification('Đã xóa công việc thành công', 'success');
     this._reRenderPage();

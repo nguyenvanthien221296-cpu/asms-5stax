@@ -270,9 +270,9 @@ ASMS.Pages.Debt = (() => {
                     <td>${daysLabel}</td>
                     <td>${statusDisplay}</td>
                     <td>
-                      <button class="btn btn--primary btn--sm" data-record-payment="${inv.id}">
+                      ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--primary btn--sm" data-record-payment="${inv.id}">
                         <i data-lucide="banknote" style="width:14px;height:14px"></i> Thu tiền
-                      </button>
+                      </button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                     </td>
                   </tr>
                 `;

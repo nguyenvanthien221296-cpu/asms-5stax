@@ -21,9 +21,9 @@ ASMS.Pages.Employees = {
           <button class="btn btn--secondary" id="emp-export-btn">
             <i data-lucide="download"></i> Xuất Excel
           </button>
-          <button class="btn btn--primary" id="emp-add-btn">
+          ${ASMS.Auth.canEdit('payroll') ? `<button class="btn btn--primary" id="emp-add-btn">
             <i data-lucide="user-plus"></i> Thêm nhân viên
-          </button>
+          </button>` : ''}
         </div>
       </div>
 
@@ -84,9 +84,9 @@ ASMS.Pages.Employees = {
                 <button class="btn btn--secondary btn--sm" id="ts-load-btn">
                   <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Tải bảng công
                 </button>
-                <button class="btn btn--primary btn--sm" id="ts-calc-btn">
+                ${ASMS.Auth.canEdit('payroll') ? `<button class="btn btn--primary btn--sm" id="ts-calc-btn">
                   <i data-lucide="calculator" style="width:14px;height:14px;"></i> Lưu & Tính lương
-                </button>
+                </button>` : ''}
               </div>
             </div>
             <p style="color:var(--text-muted);font-size:0.8rem;margin:8px 0 0;">
@@ -298,6 +298,7 @@ ASMS.Pages.Employees = {
               <td><span class="badge ${si.badge}">${si.label}</span></td>
               <td style="white-space:nowrap;">
                 <div style="display:flex;gap:4px;align-items:center;">
+                  ${ASMS.Auth.canEdit('payroll') ? `
                   <button class="btn btn--sm btn--secondary emp-tbl-edit-btn" data-id="${emp.id}" title="Chỉnh sửa">
                     <i data-lucide="edit-2" style="width:14px;height:14px;"></i>
                   </button>
@@ -309,7 +310,7 @@ ASMS.Pages.Employees = {
                   ${emp.status === 'on_leave' ? `
                     <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="active" style="font-size:0.7rem;color:var(--color-success);border:1px solid var(--color-success);border-radius:4px;padding:2px 6px;" title="Kích hoạt">✅</button>
                     <button class="btn btn--xs btn--ghost emp-status-btn" data-id="${emp.id}" data-status="resigned" style="font-size:0.7rem;color:var(--color-danger);border:1px solid var(--color-danger);border-radius:4px;padding:2px 6px;" title="Ngưng">🚫</button>
-                  ` : ''}
+                  ` : ''}` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                 </div>
               </td>
             </tr>`;

@@ -21,9 +21,9 @@ ASMS.Pages.Customers = {
           <button class="btn btn--secondary btn--sm" id="btn-export-customers">
             <i data-lucide="download"></i> Xuất Excel
           </button>
-          <button class="btn btn--primary" id="btn-add-customer">
+          ${ASMS.Auth.canEdit('customers') ? `<button class="btn btn--primary" id="btn-add-customer">
             <i data-lucide="plus"></i> Thêm khách hàng
-          </button>
+          </button>` : ''}
         </div>
       </div>
       <div class="page-content">
@@ -257,8 +257,9 @@ ASMS.Pages.Customers = {
                   <td>
                     <div class="btn-group">
                       <button class="btn btn--sm btn--icon btn-view-customer" data-id="${cust.id}" title="Xem chi tiết"><i data-lucide="eye"></i></button>
+                      ${ASMS.Auth.canEdit('customers') ? `
                       <button class="btn btn--sm btn--icon btn-edit-customer" data-id="${cust.id}" title="Sửa"><i data-lucide="pencil"></i></button>
-                      <button class="btn btn--sm btn--icon btn--danger btn-delete-customer" data-id="${cust.id}" title="Xóa"><i data-lucide="trash-2"></i></button>
+                      <button class="btn btn--sm btn--icon btn--danger btn-delete-customer" data-id="${cust.id}" title="Xóa"><i data-lucide="trash-2"></i></button>` : ''}
                     </div>
                   </td>
                 </tr>`;
@@ -432,9 +433,9 @@ ASMS.Pages.Customers = {
         <div style="font-size:0.85rem;font-weight:600;color:var(--color-text-secondary);">
           ${contracts.length} hợp đồng
         </div>
-        <button class="btn btn--primary btn--sm" id="btn-add-contract" data-cust-id="${customer.id}">
+        ${ASMS.Auth.canEdit('customers') ? `<button class="btn btn--primary btn--sm" id="btn-add-contract" data-cust-id="${customer.id}">
           <i data-lucide="plus"></i> Thêm hợp đồng
-        </button>
+        </button>` : ''}
       </div>
       ${contracts.length === 0 ? `
         <div class="empty-state">
@@ -595,12 +596,13 @@ ASMS.Pages.Customers = {
           <select class="form-select" id="budget-year" style="width:auto;padding:4px 10px;font-size:0.8rem;">${yearOpts}</select>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${ASMS.Auth.canEdit('finance') ? `
           ${available.length ? `
             <select class="form-select" id="budget-add-service-select" style="width:auto;padding:4px 10px;font-size:0.8rem;">
               ${available.map(n => `<option value="${ASMS.Utils.escapeHtml(n)}">${ASMS.Utils.escapeHtml(n)}</option>`).join('')}
             </select>
             <button class="btn btn--secondary btn--sm" id="btn-budget-add-service"><i data-lucide="plus"></i> Thêm dịch vụ</button>` : ''}
-          <button class="btn btn--primary btn--sm" id="btn-budget-save" data-cust-id="${customer.id}"><i data-lucide="save"></i> Lưu ngân sách</button>
+          <button class="btn btn--primary btn--sm" id="btn-budget-save" data-cust-id="${customer.id}"><i data-lucide="save"></i> Lưu ngân sách</button>` : '<span style="font-size:0.78rem;color:var(--color-text-tertiary);">Chỉ xem — không có quyền sửa ngân sách</span>'}
         </div>
       </div>
 
@@ -631,7 +633,7 @@ ASMS.Pages.Customers = {
                   <td style="text-align:right;">${numInput('budget-annual-input', row, null, l.months.reduce((s, m) => s + (+m || 0), 0))}</td>
                   ${l.months.map((m, i) => `<td style="text-align:right;">${numInput('budget-month-input', row, i, m)}</td>`).join('')}
                   <td style="text-align:center;">
-                    <button class="btn btn--sm btn--icon btn--danger btn-budget-del-row" data-row="${row}" title="Xóa dòng"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
+                    ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--sm btn--icon btn--danger btn-budget-del-row" data-row="${row}" title="Xóa dòng"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
                   </td>
                 </tr>`).join('')}
             </tbody>

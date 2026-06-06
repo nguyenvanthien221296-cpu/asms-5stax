@@ -158,10 +158,10 @@ ASMS.Pages.Finance = (() => {
           </select>
         </div>
         <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2); flex-wrap:wrap;">
-          <button class="btn btn--primary btn--sm" id="btn-add-invoice"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo hóa đơn</button>
+          ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--primary btn--sm" id="btn-add-invoice"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo hóa đơn</button>` : ''}
           <button class="btn btn--secondary btn--sm" id="btn-inv-template" style="border-color:var(--color-success);color:var(--color-success);" title="Tải file Excel mẫu"><i data-lucide="file-down" style="width:14px;height:14px"></i> Tải mẫu</button>
-          <button class="btn btn--secondary btn--sm" id="btn-inv-import" title="Nhập hóa đơn hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
-          <input type="file" id="inv-import-file" accept=".xlsx,.xls" style="display:none">
+          ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--secondary btn--sm" id="btn-inv-import" title="Nhập hóa đơn hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
+          <input type="file" id="inv-import-file" accept=".xlsx,.xls" style="display:none">` : ''}
           <button class="btn btn--secondary btn--sm" id="btn-export-invoices"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
         </div>
       </div>
@@ -202,8 +202,9 @@ ASMS.Pages.Finance = (() => {
                 <td>${getStatusBadge(inv.status)}</td>
                 <td>
                   <div style="display:flex;gap:var(--space-1);">
+                    ${ASMS.Auth.canEdit('finance') ? `
                     <button class="btn btn--icon btn--sm" data-edit-inv="${inv.id}" data-tooltip="Sửa"><i data-lucide="pencil" style="width:14px;height:14px"></i></button>
-                    <button class="btn btn--icon btn--sm btn--danger" data-del-inv="${inv.id}" data-tooltip="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>
+                    <button class="btn btn--icon btn--sm btn--danger" data-del-inv="${inv.id}" data-tooltip="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                   </div>
                 </td>
               </tr>
@@ -254,10 +255,10 @@ ASMS.Pages.Finance = (() => {
           </select>
         </div>
         <div class="filter-group" style="margin-left:auto; align-self:flex-end; display:flex; gap:var(--space-2); flex-wrap:wrap;">
-          <button class="btn btn--primary btn--sm" id="btn-add-expense"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo chi phí</button>
+          ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--primary btn--sm" id="btn-add-expense"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo chi phí</button>` : ''}
           <button class="btn btn--secondary btn--sm" id="btn-exp-template" style="border-color:var(--color-success);color:var(--color-success);" title="Tải file Excel mẫu"><i data-lucide="file-down" style="width:14px;height:14px"></i> Tải mẫu</button>
-          <button class="btn btn--secondary btn--sm" id="btn-exp-import" title="Nhập chi phí hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
-          <input type="file" id="exp-import-file" accept=".xlsx,.xls" style="display:none">
+          ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--secondary btn--sm" id="btn-exp-import" title="Nhập chi phí hàng loạt từ Excel"><i data-lucide="upload" style="width:14px;height:14px"></i> Nhập Excel</button>
+          <input type="file" id="exp-import-file" accept=".xlsx,.xls" style="display:none">` : ''}
           <button class="btn btn--secondary btn--sm" id="btn-export-expenses"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
         </div>
       </div>
@@ -285,8 +286,9 @@ ASMS.Pages.Finance = (() => {
                 <td><span class="badge badge--info">${escapeHtml(exp.category || '')}</span></td>
                 <td>
                   <div style="display:flex;gap:var(--space-1);">
+                    ${ASMS.Auth.canEdit('finance') ? `
                     <button class="btn btn--icon btn--sm" data-edit-exp="${exp.id}" data-tooltip="Sửa"><i data-lucide="pencil" style="width:14px;height:14px"></i></button>
-                    <button class="btn btn--icon btn--sm btn--danger" data-del-exp="${exp.id}" data-tooltip="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>
+                    <button class="btn btn--icon btn--sm btn--danger" data-del-exp="${exp.id}" data-tooltip="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                   </div>
                 </td>
               </tr>

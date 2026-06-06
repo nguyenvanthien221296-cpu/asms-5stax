@@ -274,9 +274,9 @@ ASMS.Pages.Risk = {
           <td><strong style="color:${this._getScoreColor(r.creditScore)}">${r.creditScore}</strong></td>
           <td><span class="badge ${info.class}">${info.label}</span></td>
           <td>
-            <button class="btn btn--sm btn--secondary risk-edit-btn" data-id="${r.id}" title="Sửa đánh giá">
+            ${ASMS.Auth.canEdit('customers') ? `<button class="btn btn--sm btn--secondary risk-edit-btn" data-id="${r.id}" title="Sửa đánh giá">
               <i data-lucide="edit-2" style="width:14px;height:14px;"></i>
-            </button>
+            </button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
           </td>
         </tr>
       `;
