@@ -298,7 +298,7 @@ ASMS.App = (() => {
             <div class="user-menu__avatar">${user ? ASMS.Utils.escapeHtml(user.avatar) : '?'}</div>
             <div style="text-align:left;">
               <div class="user-menu__name">${user ? ASMS.Utils.escapeHtml(user.fullName) : ''}</div>
-              <div class="user-menu__role">${user ? getRoleName(user.role) : ''}</div>
+              <div class="user-menu__role">${getRoleLabel(user)}</div>
             </div>
             <i data-lucide="chevron-down" style="width:14px;height:14px;"></i>
           </button>
@@ -501,9 +501,18 @@ ASMS.App = (() => {
     document.querySelectorAll('.theme-icon-light').forEach(el => el.style.display = isDark ? 'none' : '');
   }
 
-  function getRoleName(role) {
+  function getRoleName(roleId) {
+    const def = (ASMS.Store.getAll('roleDefinitions') || []).find(r => r.id === roleId);
+    if (def) return def.name;
     const map = { admin: 'Quản trị viên', manager: 'Trưởng nhóm', staff: 'Nhân viên' };
-    return map[role] || role;
+    return map[roleId] || roleId;
+  }
+
+  // Tên hiển thị (gộp) cho user có thể nhiều vai trò
+  function getRoleLabel(user) {
+    if (!user) return '';
+    const ids = (user.roleIds && user.roleIds.length) ? user.roleIds : (user.role ? [user.role] : []);
+    return ids.map(getRoleName).join(', ');
   }
 
   function updateNotificationBadges() {
