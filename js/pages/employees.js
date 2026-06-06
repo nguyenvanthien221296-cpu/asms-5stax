@@ -18,9 +18,9 @@ ASMS.Pages.Employees = {
           <p style="color: var(--text-secondary); margin-top: 4px;">Quản lý nhân sự và bảng lương</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn--secondary" id="emp-export-btn">
+          ${ASMS.Auth.canDo('export_data') ? `<button class="btn btn--secondary" id="emp-export-btn">
             <i data-lucide="download"></i> Xuất Excel
-          </button>
+          </button>` : ''}
           ${ASMS.Auth.canEdit('payroll') ? `<button class="btn btn--primary" id="emp-add-btn">
             <i data-lucide="user-plus"></i> Thêm nhân viên
           </button>` : ''}

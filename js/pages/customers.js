@@ -18,9 +18,9 @@ ASMS.Pages.Customers = {
           <p>Quản lý thông tin và hợp đồng khách hàng</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn--secondary btn--sm" id="btn-export-customers">
+          ${ASMS.Auth.canDo('export_data') ? `<button class="btn btn--secondary btn--sm" id="btn-export-customers">
             <i data-lucide="download"></i> Xuất Excel
-          </button>
+          </button>` : ''}
           ${ASMS.Auth.canEdit('customers') ? `<button class="btn btn--primary" id="btn-add-customer">
             <i data-lucide="plus"></i> Thêm khách hàng
           </button>` : ''}

@@ -1162,13 +1162,13 @@ ASMS.Pages.Tasks = {
           <button class="btn btn--secondary btn--sm" id="btn-template-tasks" style="padding: 8px 12px; font-size:0.8rem; border-color: var(--color-success); color: var(--color-success);" title="Tải file Excel mẫu để chuẩn bị dữ liệu nhập hàng loạt">
             <i data-lucide="file-spreadsheet" style="width:14px;height:14px;"></i> Excel Mẫu
           </button>
-          <button class="btn btn--secondary btn--sm" id="btn-import-tasks" style="padding: 8px 12px; font-size:0.8rem; border-color: var(--color-accent); color: var(--color-accent);" title="Nhập danh sách công việc hàng loạt từ file Excel">
+          ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--secondary btn--sm" id="btn-import-tasks" style="padding: 8px 12px; font-size:0.8rem; border-color: var(--color-accent); color: var(--color-accent);" title="Nhập danh sách công việc hàng loạt từ file Excel">
             <i data-lucide="upload-cloud" style="width:14px;height:14px;"></i> Nhập Excel
           </button>
-          <input type="file" id="excel-import-file" accept=".xlsx, .xls" style="display:none;">
-          <button class="btn btn--secondary btn--sm" id="btn-export-tasks" style="padding: 8px 12px; font-size:0.8rem;" title="Xuất toàn bộ công việc hiện tại ra file Excel">
+          <input type="file" id="excel-import-file" accept=".xlsx, .xls" style="display:none;">` : ''}
+          ${ASMS.Auth.canDo('export_data') ? `<button class="btn btn--secondary btn--sm" id="btn-export-tasks" style="padding: 8px 12px; font-size:0.8rem;" title="Xuất toàn bộ công việc hiện tại ra file Excel">
             <i data-lucide="download" style="width:14px;height:14px;"></i> Xuất Excel
-          </button>
+          </button>` : ''}
           ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--primary btn--sm" id="btn-add-task" style="padding: 8px 12px; font-size:0.8rem;" title="Thêm một công việc mới thủ công">
             <i data-lucide="plus" style="width:14px;height:14px;"></i> Thêm công việc
           </button>` : ''}
@@ -1450,7 +1450,8 @@ ASMS.Pages.Tasks = {
                   <td style="padding:10px 12px;text-align:center;">
                     <div class="task-row-actions" style="display:flex;justify-content:center;gap:4px;opacity:0;transition:opacity 0.15s;">
                       ${ASMS.Auth.canEdit('operations') ? `
-                      <button class="btn btn--sm btn--icon task-btn-edit" data-id="${t.id}" title="Sửa"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>
+                      <button class="btn btn--sm btn--icon task-btn-edit" data-id="${t.id}" title="Sửa"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>` : ''}
+                      ${ASMS.Auth.canEdit('operations') && ASMS.Auth.canDo('delete_task') ? `
                       <button class="btn btn--sm btn--icon btn--danger task-btn-delete" data-id="${t.id}" title="Xóa"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
                     </div>
                   </td>
@@ -1772,10 +1773,10 @@ ASMS.Pages.Tasks = {
             <button id="btn-proj-excel-template" data-proj-id="${projId}" style="padding:5px 10px;background:none;border:1px solid var(--color-success);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-success);display:flex;align-items:center;gap:4px;" title="Tải Excel mẫu (bao gồm dữ liệu hiện tại)">
               <i data-lucide="file-spreadsheet" style="width:12px;height:12px;"></i> Excel Mẫu
             </button>
-            <button id="btn-proj-excel-import" data-proj-id="${projId}" style="padding:5px 10px;background:none;border:1px solid var(--color-accent);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-accent);display:flex;align-items:center;gap:4px;" title="Nhập công việc từ Excel vào dự án này">
+            ${ASMS.Auth.canEdit('operations') ? `<button id="btn-proj-excel-import" data-proj-id="${projId}" style="padding:5px 10px;background:none;border:1px solid var(--color-accent);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-accent);display:flex;align-items:center;gap:4px;" title="Nhập công việc từ Excel vào dự án này">
               <i data-lucide="upload-cloud" style="width:12px;height:12px;"></i> Nhập Excel
             </button>
-            <input type="file" id="proj-excel-import-file" accept=".xlsx,.xls" style="display:none;" data-proj-id="${projId}">
+            <input type="file" id="proj-excel-import-file" accept=".xlsx,.xls" style="display:none;" data-proj-id="${projId}">` : ''}
             <button id="btn-proj-excel-export" data-proj-id="${projId}" style="padding:5px 10px;background:none;border:1px solid var(--color-border);border-radius:5px;font-size:0.75rem;cursor:pointer;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;" title="Xuất toàn bộ công việc của dự án ra Excel">
               <i data-lucide="download" style="width:12px;height:12px;"></i> Xuất Excel
             </button>
@@ -2936,15 +2937,24 @@ ASMS.Pages.Tasks = {
       return btn;
     };
 
-    menu.appendChild(item('plus', 'Thêm dự án con', false, () => this._showAddProjectModal(projId)));
-    menu.appendChild(item('pencil', 'Đổi tên dự án', false, () => this._showRenameProjectModal(projId)));
+    const canEditOps  = ASMS.Auth.canEdit('operations');
+    const canDelProj  = canEditOps && ASMS.Auth.canDo('delete_project');
+    if (canEditOps) {
+      menu.appendChild(item('plus', 'Thêm dự án con', false, () => this._showAddProjectModal(projId)));
+      menu.appendChild(item('pencil', 'Đổi tên dự án', false, () => this._showRenameProjectModal(projId)));
+    }
 
-    // Divider
-    const div = document.createElement('div');
-    div.style.cssText = 'height:1px;background:var(--color-border-light);margin:4px 0;';
-    menu.appendChild(div);
+    if (canDelProj) {
+      // Divider
+      const div = document.createElement('div');
+      div.style.cssText = 'height:1px;background:var(--color-border-light);margin:4px 0;';
+      menu.appendChild(div);
+      menu.appendChild(item('trash-2', 'Xóa dự án', true, () => this._deleteProject(projId)));
+    }
 
-    menu.appendChild(item('trash-2', 'Xóa dự án', true, () => this._deleteProject(projId)));
+    if (!menu.children.length) {
+      menu.appendChild(item('eye', 'Chỉ xem — không có quyền sửa', false, () => {}));
+    }
 
     document.body.appendChild(menu);
     if (window.lucide) lucide.createIcons({ nodes: [menu] });
@@ -2988,6 +2998,7 @@ ASMS.Pages.Tasks = {
   _deleteProject(projId) {
     const proj = ASMS.Store.getById('projects', projId);
     if (!proj) return;
+    if (!ASMS.Auth.canDo('delete_project')) { ASMS.Utils.showNotification('Bạn không có quyền xóa dự án.', 'error'); return; }
     const allProjects = ASMS.Store.getAll('projects');
     const hasChildren = allProjects.some(p => p.parentId === projId);
     const hasTasks    = ASMS.Store.getAll('tasks').some(t => t.projectId === projId);
@@ -5100,6 +5111,12 @@ ASMS.Pages.Tasks = {
     const task = ASMS.Store.getById('tasks', taskId);
     if (!task) return;
 
+    // Quyền tinh: chỉ người có 'approve_task' mới được duyệt/trả lại việc đang chờ duyệt
+    if (task.status === 'review' && !ASMS.Auth.canDo('approve_task')) {
+      ASMS.Utils.showNotification('Bạn không có quyền duyệt công việc này.', 'info');
+      return;
+    }
+
     const opts = task.status === 'review'
       ? [
           { status: 'completed',   label: 'Duyệt & Hoàn thành', icon: 'check-circle', color: '#22c55e', desc: 'Phê duyệt, kết thúc công việc' },
@@ -5838,6 +5855,7 @@ ASMS.Pages.Tasks = {
   async _deleteTask(taskId) {
     const task = ASMS.Store.getById('tasks', taskId);
     if (!task) return;
+    if (!ASMS.Auth.canDo('delete_task')) { ASMS.Utils.showNotification('Bạn không có quyền xóa công việc.', 'error'); return; }
 
     const confirmed = await ASMS.Utils.showConfirm(
       `Bạn có thực sự muốn xóa công việc "${task.title}" không? Tác vụ này cũng sẽ xóa sạch các công việc con bên trong!`,

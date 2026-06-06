@@ -283,6 +283,12 @@ ASMS.Utils = (() => {
 
   // Export to Excel
   function exportToExcel(data, columns, filename) {
+    // Quyền tinh: xuất dữ liệu (export_data) — chặn tập trung cho mọi nút Xuất Excel
+    if (window.ASMS && ASMS.Auth && ASMS.Auth.getCurrentUser && ASMS.Auth.getCurrentUser()
+        && ASMS.Auth.canDo && !ASMS.Auth.canDo('export_data')) {
+      showNotification('Bạn không có quyền xuất dữ liệu.', 'error');
+      return;
+    }
     if (!window.XLSX) {
       showNotification('Thư viện xuất Excel chưa được tải', 'error');
       return;

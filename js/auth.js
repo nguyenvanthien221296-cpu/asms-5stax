@@ -143,8 +143,11 @@ ASMS.Auth = (() => {
     ASMS.Store.update('users', profile.id, patch);
 
     // roles/{uid} (quyền tổng hợp cho Security Rules) CHỈ do admin ghi.
-    // Khi admin đăng nhập -> đồng bộ lại roles/{uid} cho TẤT CẢ user (giữ rules luôn mới).
-    if (eff.isAdmin) syncAllRolesDocs();
+    // Khi admin đăng nhập -> bổ sung quyền tinh mặc định (1 lần) + đồng bộ roles/{uid}.
+    if (eff.isAdmin) {
+      _ensureRoleActionBaselines();
+      syncAllRolesDocs();
+    }
 
     if (ASMS.ActivityLog) {
       ASMS.ActivityLog.log('Đăng nhập hệ thống', 'system', `${profile.fullName} đã đăng nhập`);
@@ -169,6 +172,18 @@ ASMS.Auth = (() => {
   // Đồng bộ roles/{uid} cho mọi user đã có authUid (admin gọi).
   function syncAllRolesDocs() {
     ASMS.Store.getAll('users').forEach(u => { if (u.authUid) _writeRolesDoc(u.authUid, u); });
+  }
+
+  // Bổ sung quyền tinh mặc định cho các vai trò chuẩn — CHẠY 1 LẦN/vai trò
+  // (cộng dồn, không xóa; có cờ _actionsBaseline để không ghi đè tùy chỉnh sau này).
+  function _ensureRoleActionBaselines() {
+    ASMS.Store.getAll('roleDefinitions').forEach(rd => {
+      if (rd._actionsBaseline) return;
+      const base = ASMS.Permissions.defaultActionsFor(rd.id);
+      if (!base) return; // vai trò admin tự tạo -> bỏ qua
+      const merged = Array.from(new Set([...(rd.actions || []), ...base]));
+      ASMS.Store.update('roleDefinitions', rd.id, { actions: merged, _actionsBaseline: true });
+    });
   }
 
   async function logout() {

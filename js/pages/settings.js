@@ -218,9 +218,9 @@ ASMS.Pages.Settings = {
             <div class="settings-section__body">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                 <span style="font-size:0.85rem;color:var(--color-text-secondary);" id="user-count-label"></span>
-                <button class="btn btn--primary btn--sm" id="btn-create-user" style="gap:6px;">
+                ${ASMS.Auth.canDo('manage_users') ? `<button class="btn btn--primary btn--sm" id="btn-create-user" style="gap:6px;">
                   <i data-lucide="user-plus" style="width:14px;height:14px;"></i> Thêm người dùng
-                </button>
+                </button>` : ''}
               </div>
               <div id="users-table-wrap"></div>
             </div>
@@ -463,6 +463,7 @@ ASMS.Pages.Settings = {
                 <td style="padding:10px;">${statusBadge(u.status||'active')}</td>
                 <td style="padding:10px;text-align:right;">
                   <div style="display:flex;gap:4px;justify-content:flex-end;">
+                    ${ASMS.Auth.canDo('manage_users') ? `
                     <button class="btn btn--sm btn--secondary btn-user-edit" data-uid="${u.id}" title="Chỉnh sửa" style="padding:4px 8px;">
                       <i data-lucide="pencil" style="width:13px;height:13px;"></i>
                     </button>
@@ -475,7 +476,7 @@ ASMS.Pages.Settings = {
                     </button>`}
                     <button class="btn btn--sm btn-user-toggle-status ${u.status === 'suspended' ? 'btn--success' : 'btn--danger'}" data-uid="${u.id}" data-status="${u.status}" title="${u.status === 'suspended' ? 'Mở khoá' : 'Khoá tài khoản'}" style="padding:4px 8px;">
                       <i data-lucide="${u.status === 'suspended' ? 'unlock' : 'lock'}" style="width:13px;height:13px;"></i>
-                    </button>
+                    </button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                   </div>
                 </td>
               </tr>`;

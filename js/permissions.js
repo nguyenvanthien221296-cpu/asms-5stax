@@ -79,7 +79,7 @@ ASMS.Permissions = (() => {
           operations: { view: true, edit: true }, customers: { view: true, edit: true },
           tax: { view: true, edit: true }
         }),
-        actions: []
+        actions: ['delete_task', 'export_data']
       },
       {
         id: 'audit', name: 'Kiểm toán (Audit)', description: 'Xem toàn bộ phân hệ, không chỉnh sửa',
@@ -94,9 +94,15 @@ ASMS.Permissions = (() => {
           operations: { view: true, edit: true }, customers: { view: true, edit: true },
           tax: { view: true, edit: true }
         }),
-        actions: []
+        actions: ['delete_task', 'delete_project', 'export_data']
       }
     ];
+  }
+
+  // Bộ quyền tinh mặc định của 1 vai trò chuẩn (null nếu là vai trò admin tự tạo)
+  function defaultActionsFor(roleId) {
+    const def = buildDefaultRoleDefinitions().find(r => r.id === roleId);
+    return def ? def.actions : null;
   }
 
   // Phân hệ chứa 1 collection (cho rules/UI tra ngược)
@@ -144,7 +150,7 @@ ASMS.Permissions = (() => {
 
   return {
     MODULES, MODULE_IDS, ACTIONS,
-    buildDefaultRoleDefinitions,
+    buildDefaultRoleDefinitions, defaultActionsFor,
     moduleOfCollection, rolesOf, computeEffective
   };
 })();
