@@ -476,7 +476,11 @@ ASMS.Pages.Settings = {
                     </button>`}
                     <button class="btn btn--sm btn-user-toggle-status ${u.status === 'suspended' ? 'btn--success' : 'btn--danger'}" data-uid="${u.id}" data-status="${u.status}" title="${u.status === 'suspended' ? 'Mở khoá' : 'Khoá tài khoản'}" style="padding:4px 8px;">
                       <i data-lucide="${u.status === 'suspended' ? 'unlock' : 'lock'}" style="width:13px;height:13px;"></i>
-                    </button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
+                    </button>
+                    ${u.id !== (ASMS.Auth.getCurrentUser() && ASMS.Auth.getCurrentUser().id) ? `
+                    <button class="btn btn--sm btn--danger btn-user-delete" data-uid="${u.id}" data-name="${ASMS.Utils.escapeHtml(u.fullName)}" data-email="${ASMS.Utils.escapeHtml(u.email||'')}" title="Xóa tài khoản" style="padding:4px 8px;">
+                      <i data-lucide="trash-2" style="width:13px;height:13px;"></i>
+                    </button>` : ''}` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                   </div>
                 </td>
               </tr>`;
@@ -537,6 +541,45 @@ ASMS.Pages.Settings = {
         if (!confirmed) return;
         ASMS.Auth.setUserStatus(btn.dataset.uid, isSuspended ? 'active' : 'suspended');
         this._renderUsersTable();
+      });
+    });
+    // Xóa vĩnh viễn tài khoản
+    document.querySelectorAll('.btn-user-delete').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name || 'tài khoản này';
+        const email = btn.dataset.email || '';
+        const confirmed = await ASMS.Utils.showConfirm(
+          `Xóa tài khoản "${name}"?`,
+          'Hồ sơ + vai trò sẽ bị xóa khỏi hệ thống. Hành động KHÔNG THỂ hoàn tác. Nếu chỉ muốn tạm vô hiệu, hãy dùng nút Khoá thay vì Xóa.'
+        );
+        if (!confirmed) return;
+        const r = await ASMS.Auth.deleteUser(btn.dataset.uid);
+        if (!r || !r.success) { ASMS.Utils.showNotification((r && r.error) || 'Lỗi xóa tài khoản!', 'error'); return; }
+        this._renderUsersTable();
+        // Nhắc xóa nốt tài khoản đăng nhập trong Console (client không tự xóa được)
+        if (r.hadAuth) {
+          const modal = ASMS.Utils.createModal({
+            title: '<i data-lucide="alert-triangle" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;color:var(--color-warning);"></i> Đã xóa hồ sơ — còn 1 bước',
+            width: '460px',
+            body: `
+              <p style="font-size:0.86rem;color:var(--color-text-secondary);line-height:1.7;">
+                Hồ sơ của <strong>${ASMS.Utils.escapeHtml(name)}</strong> đã được xóa khỏi hệ thống.
+              </p>
+              <p style="font-size:0.86rem;color:var(--color-text-secondary);line-height:1.7;">
+                Để xóa <strong>triệt để tài khoản đăng nhập</strong> (và cho phép tạo lại email này sau), vào:
+              </p>
+              <div style="margin:10px 0;padding:10px 14px;background:var(--color-bg-tertiary);border-radius:8px;font-size:0.82rem;">
+                Firebase Console → <strong>Authentication → Users</strong> → tìm <strong>${ASMS.Utils.escapeHtml(email)}</strong> → bấm <strong>Delete account</strong>.
+              </div>
+              <p style="font-size:0.78rem;color:var(--color-text-tertiary);">Chưa xóa ở Console thì email này vẫn "đăng nhập được" nhưng sẽ bị chặn (không còn hồ sơ), và không tạo lại được email đó.</p>
+            `,
+            footer: `<button class="btn btn--primary" data-modal-close>Đã hiểu</button>`
+          });
+          modal.show();
+          if (window.lucide) lucide.createIcons();
+        } else {
+          ASMS.Utils.showNotification('Đã xóa tài khoản.', 'success');
+        }
       });
     });
   },

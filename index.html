@@ -48,13 +48,6 @@
 
         <!-- ── PANEL 1: Đăng nhập ── -->
         <div id="auth-panel-login">
-          <!-- Phương thức đăng nhập -->
-          <div style="display:flex;background:var(--color-bg-tertiary);border-radius:8px;padding:3px;margin-bottom:20px;gap:2px;">
-            <button class="login-method-btn active" data-method="email" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;background:var(--color-accent);color:#fff;transition:all 0.2s;">Email</button>
-            <button class="login-method-btn" data-method="phone" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:500;cursor:pointer;background:transparent;color:var(--color-text-secondary);transition:all 0.2s;">Số điện thoại</button>
-            <button class="login-method-btn" data-method="code" style="flex:1;padding:7px 4px;border:none;border-radius:6px;font-size:0.78rem;font-weight:500;cursor:pointer;background:transparent;color:var(--color-text-secondary);transition:all 0.2s;">Mã nhân viên</button>
-          </div>
-
           <form id="login-form" class="login-form">
             <div class="form-group">
               <label class="form-label" id="login-id-label" for="login-identifier">Email</label>
@@ -78,13 +71,6 @@
             </button>
           </form>
 
-          <div class="login-hint" style="margin-top:20px;">
-            <strong>Tài khoản demo:</strong><br>
-            👑 Admin: <strong>admin@asms.vn</strong> / admin123<br>
-            👔 Trưởng nhóm: <strong>huong.le@asms.vn</strong> / 123456<br>
-            👤 Nhân viên: <strong>tuan.pham@asms.vn</strong> / 123456<br>
-            <span style="color:var(--color-text-tertiary);font-size:0.72rem;">Hoặc dùng mã NV: NV-001, NV-002, NV-003</span>
-          </div>
         </div>
 
         <!-- ── PANEL: Quên mật khẩu (internal — liên hệ admin) ── -->
@@ -138,7 +124,7 @@
   <script src="js/permissions.js?v=fb7"></script>
   <script src="js/activity-log.js"></script>
   <script src="js/email.js"></script>
-  <script src="js/auth.js?v=fb7"></script>
+  <script src="js/auth.js?v=fb8"></script>
   <script src="js/router.js?v=fb4"></script>
   <script src="js/api.js"></script>
   <script src="js/payroll-calculator.js"></script>
@@ -162,11 +148,11 @@
   <script src="js/pages/activity.js"></script>
   <script src="js/pages/reports.js"></script>
   <script src="js/pages/guide.js"></script>
-  <script src="js/pages/settings.js?v=fb7"></script>
+  <script src="js/pages/settings.js?v=fb8"></script>
   <script src="js/pages/roles.js?v=fb5"></script>
 
   <!-- Main App (must be last) -->
-  <script src="js/app.js?v=fb5"></script>
+  <script src="js/app.js?v=fb7"></script>
 
   <!-- ======== AUTH FLOW LOGIC ======== -->
   <script>

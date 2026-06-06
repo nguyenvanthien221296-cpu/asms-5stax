@@ -369,6 +369,36 @@ ASMS.Auth = (() => {
     return { success: true };
   }
 
+  // Xóa hồ sơ user khỏi Firestore + doc vai trò. (Tài khoản Firebase Auth phải
+  // xóa thủ công trong Console → Authentication; client SDK không xóa được người khác.)
+  function deleteUser(userId) {
+    const me = getCurrentUser();
+    const user = ASMS.Store.getById('users', userId);
+    if (!user) return { error: 'Không tìm thấy tài khoản.' };
+    if (me && me.id === userId) return { error: 'Không thể xóa tài khoản bạn đang đăng nhập.' };
+
+    // Chặn xóa admin cuối cùng (còn hoạt động)
+    const isUserAdmin = ASMS.Permissions.rolesOf(user).includes('admin');
+    if (isUserAdmin) {
+      const activeAdmins = ASMS.Store.getAll('users').filter(u =>
+        ASMS.Permissions.rolesOf(u).includes('admin') && u.status !== 'suspended' && u.status !== 'inactive');
+      if (activeAdmins.length <= 1) return { error: 'Không thể xóa admin cuối cùng còn hoạt động.' };
+    }
+
+    const ok = ASMS.Store.remove('users', userId);
+    if (!ok) return { error: 'Không xóa được hồ sơ (kiểm tra quyền).' };
+
+    const db = window.ASMS.fb && window.ASMS.fb.db;
+    if (db && user.authUid) {
+      db.collection('roles').doc(user.authUid).delete()
+        .catch(e => console.warn('[Auth] xóa roles lỗi', e.code || e.message));
+    }
+    if (ASMS.ActivityLog) {
+      ASMS.ActivityLog.log('Xóa tài khoản', 'system', `Xóa hồ sơ tài khoản ${user.fullName} (${user.email})`);
+    }
+    return { success: true, email: user.email, fullName: user.fullName, hadAuth: !!user.authUid };
+  }
+
   // Gán nhiều vai trò cho user (đa vai trò). roleIds = mảng id vai trò.
   function setUserRoles(userId, roleIds) {
     const defs = ASMS.Store.getAll('roleDefinitions');
@@ -412,6 +442,6 @@ ASMS.Auth = (() => {
     canView, canEdit, canDo,
     createUser, updateProfile, changePassword,
     setUserStatus, setUserRole, setUserRoles, syncAllRolesDocs,
-    adminResetPassword
+    adminResetPassword, deleteUser
   };
 })();

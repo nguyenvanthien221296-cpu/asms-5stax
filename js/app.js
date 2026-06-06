@@ -306,6 +306,9 @@ ASMS.App = (() => {
             <button class="user-menu__dropdown-item" id="btn-profile">
               <i data-lucide="user" style="width:16px;height:16px;"></i> Hồ sơ
             </button>
+            <button class="user-menu__dropdown-item" id="btn-change-password">
+              <i data-lucide="key-round" style="width:16px;height:16px;"></i> Đổi mật khẩu
+            </button>
             <button class="user-menu__dropdown-item" onclick="ASMS.Router.navigate('/settings')">
               <i data-lucide="settings" style="width:16px;height:16px;"></i> Cài đặt
             </button>
@@ -333,6 +336,9 @@ ASMS.App = (() => {
     document.addEventListener('click', () => {
       document.getElementById('user-dropdown')?.classList.remove('active');
     });
+
+    // Đổi mật khẩu (tự phục vụ)
+    document.getElementById('btn-change-password')?.addEventListener('click', () => showChangePasswordModal());
 
     // Logout
     document.getElementById('btn-logout').addEventListener('click', async () => {
@@ -513,6 +519,52 @@ ASMS.App = (() => {
     if (!user) return '';
     const ids = (user.roleIds && user.roleIds.length) ? user.roleIds : (user.role ? [user.role] : []);
     return ids.map(getRoleName).join(', ');
+  }
+
+  // Modal đổi mật khẩu tự phục vụ (qua Firebase: xác thực lại + đổi)
+  function showChangePasswordModal() {
+    const modal = ASMS.Utils.createModal({
+      title: '<i data-lucide="key-round" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;"></i> Đổi mật khẩu',
+      width: '420px',
+      body: `
+        <div class="form-group">
+          <label class="form-label">Mật khẩu hiện tại</label>
+          <input type="password" id="cp-old" class="form-input" autocomplete="current-password">
+        </div>
+        <div class="form-group" style="margin-top:12px;">
+          <label class="form-label">Mật khẩu mới</label>
+          <input type="password" id="cp-new" class="form-input" placeholder="Ít nhất 6 ký tự" autocomplete="new-password">
+        </div>
+        <div class="form-group" style="margin-top:12px;">
+          <label class="form-label">Xác nhận mật khẩu mới</label>
+          <input type="password" id="cp-confirm" class="form-input" autocomplete="new-password">
+        </div>
+        <div id="cp-error" style="display:none;margin-top:12px;padding:10px 14px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.8rem;color:var(--color-danger);"></div>
+      `,
+      footer: `<button class="btn btn--secondary" data-modal-close>Hủy</button>
+               <button class="btn btn--primary" id="cp-submit">Đổi mật khẩu</button>`
+    });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
+
+    document.getElementById('cp-submit').addEventListener('click', async () => {
+      const oldPwd = document.getElementById('cp-old').value;
+      const newPwd = document.getElementById('cp-new').value;
+      const confirm = document.getElementById('cp-confirm').value;
+      const err = document.getElementById('cp-error');
+      const showErr = (m) => { err.textContent = m; err.style.display = ''; };
+      err.style.display = 'none';
+      if (newPwd.length < 6) return showErr('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      if (newPwd !== confirm) return showErr('Hai mật khẩu mới không khớp.');
+
+      const btn = document.getElementById('cp-submit');
+      btn.disabled = true; btn.textContent = 'Đang đổi...';
+      const u = ASMS.Auth.getCurrentUser();
+      const r = await ASMS.Auth.changePassword(u ? u.id : null, oldPwd, newPwd);
+      if (r && r.error) { showErr(r.error); btn.disabled = false; btn.textContent = 'Đổi mật khẩu'; return; }
+      modal.hide();
+      ASMS.Utils.showNotification('Đã đổi mật khẩu thành công.', 'success');
+    });
   }
 
   function updateNotificationBadges() {
