@@ -3,10 +3,12 @@
 > Cập nhật: 2026-06-07. File này ghi lại trạng thái migration để tiếp tục/test.
 
 ## 🌐 ĐÃ DEPLOY — link chạy thật
-- **https://fir-tax-7d374.web.app** (Firebase Hosting, gói Spark/free)
-- Cấu hình: `firebase.json` (public ".", bỏ qua .md/rules/dotfiles) + `.firebaserc` (project default).
-- **Cập nhật bản mới:** `cd <dự án>` rồi `firebase deploy --only hosting` (CLI đã cài + đã login). Sau deploy người dùng cần Ctrl+Shift+R.
-- Domain `.web.app`/`.firebaseapp.com` tự được Auth cho phép. Đổi tên đẹp hơn = gắn custom domain (free) hoặc thêm site (cần Blaze) — chưa làm.
+- **https://5stax.web.app** ⭐ (URL CHÍNH, tên đẹp — Firebase Hosting site `5stax`, gói Spark/free)
+- https://fir-tax-7d374.web.app (URL cũ, vẫn chạy song song để không gãy link cũ — site mặc định `fir-tax-7d374`)
+- Cấu hình: `firebase.json` nay là MẢNG 2 site (`5stax` + `fir-tax-7d374`), mỗi site `public "."`, bỏ qua .md/rules/dotfiles + `.firebaserc` (project default).
+- **Cập nhật bản mới:** `cd <dự án>` rồi `firebase deploy --only hosting` → deploy lên CẢ 2 site cùng lúc. (CLI đã cài + đã login). Sau deploy người dùng cần Ctrl+Shift+R.
+- Tạo thêm site `.web.app` KHÔNG cần Blaze (Spark vẫn được — đã làm `5stax`). Đăng nhập email/password không cần thêm domain vào Auth "Authorized domains".
+- **CÒN LẠI (tùy chọn):** gắn TÊN MIỀN RIÊNG (vd 5stax.vn) khi đã mua domain → Console → Hosting → site `5stax` → Add custom domain (free, tự cấp SSL, KHÔNG cần Blaze).
 
 ## Mục tiêu
 Chuyển app từ localStorage (mỗi máy 1 dữ liệu) → **Firebase** (dữ liệu dùng chung, đăng nhập thật, phân quyền ở server).
@@ -18,12 +20,13 @@ Chuyển app từ localStorage (mỗi máy 1 dữ liệu) → **Firebase** (dữ
 - Config nằm trong `js/firebase-config.js` (đã nhúng SDK compat vào `index.html`)
 
 ## Tài khoản đăng nhập (qua Firebase Auth — đăng nhập bằng EMAIL)
-| Email | Mật khẩu | Vai trò |
-|---|---|---|
-| admin@asms.vn | admin123 | admin |
-| huong.le@asms.vn | 123456 | manager |
-| tuan.pham@asms.vn | 123456 | staff |
-| ha.nguyen@asms.vn | 123456 | staff |
+> Mật khẩu KHÔNG ghi ở đây (đã đổi, quản lý trong Firebase Auth). Quên thì admin reset trong Cài đặt, hoặc chủ project reset qua Firebase Console / CLI.
+| Email | Vai trò |
+|---|---|
+| admin@asms.vn | admin |
+| huong.le@asms.vn | manager |
+| tuan.pham@asms.vn | staff |
+| ha.nguyen@asms.vn | staff |
 
 ## Cách chạy (local)
 ```
@@ -70,8 +73,8 @@ Hệ phân quyền theo vai trò, tùy chỉnh được, đa vai trò (union), e
 - [x] **Xóa/Khóa tài khoản:** bảng Quản lý người dùng có nút 🗑 (`Auth.deleteUser` — xóa hồ sơ+roles, chặn tự xóa/admin cuối; nhắc xóa Auth account ở Console) + 🔒 khóa (suspend).
 
 ## CÒN LẠI (chưa làm)
-- [ ] **⚠️ ĐỔI MẬT KHẨU ADMIN** (`admin123` đã từng lộ công khai) qua menu 🔑 Đổi mật khẩu. Đổi/xóa các tài khoản demo nếu không dùng.
-- [ ] (Tùy chọn) Tên miền đẹp: custom domain (free) hoặc thêm Hosting site (cần Blaze).
+- [x] Mật khẩu admin đã được đổi khỏi giá trị mặc định cũ. (Tùy chọn) Đổi/xóa các tài khoản demo nếu không dùng.
+- [x] Tên miền đẹp `.web.app`: ĐÃ tạo site `5stax` → https://5stax.web.app (free, Spark). Còn lại tùy chọn: custom domain riêng khi mua được.
 - [ ] (Tùy chọn) Khóa tài khoản (suspended) hiệu lực tức thì ở tầng DB — hiện chỉ chặn lúc đăng nhập; rules chưa kiểm `status`; chưa disable tài khoản Firebase (cần Admin SDK).
 - [ ] (Tùy chọn) Ẩn field nhạy cảm (số tài khoản NH, CCCD) trong `users` khỏi người không có quyền payroll — cần tách hồ sơ public/private (Firestore phân quyền theo document, không theo field).
 - [ ] (Tùy chọn) Đăng nhập bằng mã NV/SĐT (hiện chỉ email vì rules chặn đọc users trước khi login).
