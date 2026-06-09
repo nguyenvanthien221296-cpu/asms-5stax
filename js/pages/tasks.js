@@ -2010,6 +2010,19 @@ ASMS.Pages.Tasks = {
     const overdue   = allTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now).length;
     const progress  = total > 0 ? Math.round(allTasks.reduce((s,t) => s + (t.progress||0), 0) / total) : 0;
 
+    // ── Thống kê thời gian THỰC TẾ (suy từ task) ───────────────────
+    const _proj = ASMS.Store.getById('projects', projId);
+    const _startArr = [];
+    allTasks.forEach(t => { const d = t.startDate || t.createdAt; if (d) _startArr.push(new Date(d).getTime()); });
+    if (_proj && _proj.startDate) _startArr.push(new Date(_proj.startDate).getTime());
+    if (_proj && _proj.createdAt)  _startArr.push(new Date(_proj.createdAt).getTime());
+    const _startMs   = _startArr.length ? Math.min(..._startArr) : null;
+    const _finished  = (_proj && _proj.status === 'completed') || (total > 0 && completed === total);
+    const _compArr   = allTasks.filter(t => t.status === 'completed' && t.completedDate).map(t => new Date(t.completedDate).getTime());
+    const _endMs     = (_finished && _compArr.length) ? Math.max(..._compArr) : null;
+    const _durDays   = (_startMs != null && _endMs != null) ? Math.max(0, Math.round((_endMs - _startMs) / 86400000)) : null;
+    const _runDays   = (_startMs != null && _endMs == null) ? Math.max(0, Math.round((now.getTime() - _startMs) / 86400000)) : null;
+
     // Due soon (next 7 days, not completed)
     const soon = allTasks.filter(t => {
       if (t.status === 'completed' || !t.dueDate) return false;
@@ -2062,6 +2075,8 @@ ASMS.Pages.Tasks = {
           ${kpiCard('help-circle',    'Chờ duyệt',  review,    '#f59e0b', `${review} task`)}
           ${kpiCard('alert-circle',   'Quá hạn',    overdue,   '#ef4444', overdue > 0 ? 'Cần xử lý gấp' : 'Tốt!')}
           ${kpiCard('bar-chart-2',    'Tiến độ TB', progress + '%', progress >= 70 ? '#22c55e' : progress >= 40 ? '#f59e0b' : '#ef4444', `${completed}/${total} task done`)}
+          ${kpiCard('calendar-check', 'Ngày kết thúc', _endMs ? ASMS.Utils.formatDate(new Date(_endMs).toISOString()) : 'Chưa xong', _endMs ? '#22c55e' : '#94a3b8', _endMs ? 'Hoàn thành thực tế' : 'Đang thực hiện')}
+          ${kpiCard('timer',          'Tổng thời gian', _durDays != null ? _durDays + ' ngày' : (_runDays != null ? _runDays + ' ngày' : '—'), '#8b5cf6', _durDays != null ? 'Bắt đầu → kết thúc' : (_runDays != null ? 'Đang chạy' : ''))}
         </div>
 
         <!-- Bottom row: sections + assignees + upcoming -->
