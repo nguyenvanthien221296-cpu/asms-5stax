@@ -114,6 +114,89 @@ ASMS.Pages.Guide = {
         { name: 'Phân bổ tuổi nợ (Aging)', formula: 'Chia hóa đơn chưa thu theo số ngày quá hạn: Chưa đến hạn · 1–30 · 31–60 · 61–90 · Trên 90 ngày', note: 'Nợ càng để lâu (nhóm sau) rủi ro mất vốn càng cao.' },
       ]
     },
+    {
+      id: 'phan-quyen',
+      icon: 'shield-check', color: '#a371f7',
+      title: 'Phân quyền & Bảo mật',
+      desc: 'Phân quyền theo vị trí, tinh chỉnh riêng từng nhân viên, và giới hạn phạm vi dữ liệu (khách hàng/dự án).',
+      html: `
+        <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🧩 Cơ chế 2 tầng</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              <b>Tầng 1 — Vị trí (bộ quyền mẫu):</b> định nghĩa sẵn quyền cho từng vị trí (Quản lý, Nhân viên, Kế toán…). Gán vị trí cho nhân viên là họ có ngay bộ quyền đó. Một người gán được nhiều vị trí → quyền = hợp các vị trí.<br>
+              <b>Tầng 2 — Quyền riêng từng người:</b> mở hồ sơ một nhân viên rồi tinh chỉnh thêm/bớt → <b>ghi đè</b> vị trí cho riêng người đó. Hai người cùng vị trí vẫn có thể khác quyền.
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">📋 Quy trình thiết lập</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Bước</th><th>Làm ở đâu</th></tr></thead>
+                <tbody>
+                  <tr><td><b>1. Tạo / sửa vị trí</b></td><td>Cài đặt → <i>Vị trí &amp; quyền mẫu</i> → bấm ✏️ → tick từng thao tác trên từng đối tượng.</td></tr>
+                  <tr><td><b>2. Gán vị trí cho nhân viên</b></td><td>Cài đặt → <i>Quản lý người dùng</i> → Sửa → chọn <b>Vị trí</b>.</td></tr>
+                  <tr><td><b>3. Tinh chỉnh riêng (nếu cần)</b></td><td>Cũng trong màn Sửa nhân viên → <b>"Xem &amp; tinh chỉnh quyền…"</b> → đổi rồi Lưu.</td></tr>
+                  <tr><td><b>4. Giới hạn phạm vi (nếu cần)</b></td><td>Màn Sửa nhân viên → mục <b>Phạm vi dự án</b>; hoặc màn Dự án → menu → <b>Thành viên dự án</b>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">⚙️ 7 thao tác trên mỗi đối tượng</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:22%;">Thao tác</th><th>Ý nghĩa</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Xem</b></td><td>Chỉ đọc dữ liệu của đối tượng.</td></tr>
+                  <tr><td><b>Thêm</b></td><td>Tạo bản ghi mới.</td></tr>
+                  <tr><td><b>Sửa</b></td><td>Chỉnh sửa bản ghi.</td></tr>
+                  <tr><td><b>Xóa</b></td><td>Xóa bản ghi.</td></tr>
+                  <tr><td><b>Xuất Excel</b></td><td>Tải dữ liệu ra file Excel.</td></tr>
+                  <tr><td><b>Duyệt</b></td><td>Phê duyệt (chỉ áp dụng cho Công việc).</td></tr>
+                  <tr><td><b>Cấu hình</b></td><td>Thiết lập nâng cao (vd lương &amp; phúc lợi, danh mục).</td></tr>
+                </tbody>
+              </table>
+              <div style="padding:8px 12px;font-size:0.78rem;color:var(--color-text-tertiary);">Ô <b>·</b> trong ma trận = đối tượng đó không có thao tác này.</div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">🔒 Dữ liệu khách hàng nhạy cảm (ẩn/hiện riêng)</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:32%;">Mảng dữ liệu</th><th>Gồm gì</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Mức phí &amp; hợp đồng</b></td><td>Phí hàng tháng, giá trị hợp đồng.</td></tr>
+                  <tr><td><b>Số liệu tài chính</b></td><td>Doanh thu / chi phí / lợi nhuận, tab Chi phí, Ngân sách DT, biểu đồ doanh thu.</td></tr>
+                  <tr><td><b>Thông tin liên hệ</b></td><td>Người liên hệ, email, điện thoại, liên hệ phụ.</td></tr>
+                </tbody>
+              </table>
+              <div style="padding:8px 12px;font-size:0.78rem;color:var(--color-text-tertiary);">Bỏ tick mảng nào = vị trí/nhân viên đó không thấy mảng dữ liệu đó (ở danh sách, chi tiết và xuất Excel).</div>
+            </div>
+          </div>
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">📁 Phạm vi dự án (giới hạn theo dữ liệu)</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Bật <b>"Giới hạn theo dự án được giao"</b> trong hồ sơ nhân viên → người đó chỉ thấy <b>khách hàng &amp; công việc của các dự án được giao</b> (dự án con tự kế thừa dự án cha). Mỗi dự án chọn 1 trong 2 chế độ:<br>
+              • <b>Toàn bộ việc</b> — thấy mọi công việc trong dự án.<br>
+              • <b>Chỉ việc của mình</b> — chỉ thấy công việc được giao cho họ.<br>
+              Gán được từ <b>cả 2 phía</b>: hồ sơ nhân viên, hoặc màn dự án (menu → "Thành viên dự án").
+            </div>
+          </div>
+
+          <div style="padding:12px 16px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:10px;color:var(--color-warning);font-size:0.83rem;line-height:1.6;">
+            <b>⚠️ Lưu ý quan trọng</b><br>
+            • Vị trí <b>Quản trị viên</b> luôn toàn quyền — không chỉnh hay xóa được.<br>
+            • Mọi thay đổi quyền chỉ có hiệu lực <b>sau khi nhân viên đăng nhập lại</b>.<br>
+            • Quyền có hiệu lực ở cả giao diện lẫn cơ sở dữ liệu (theo phân hệ); việc ẩn dữ liệu phí/phạm vi áp dụng ở giao diện.
+          </div>
+        </div>`
+    },
   ],
 
   render() {
@@ -122,7 +205,7 @@ ASMS.Pages.Guide = {
       <div class="page-header">
         <div>
           <h2>Hướng dẫn &amp; Cẩm nang</h2>
-          <p style="color: var(--color-text-secondary); margin-top: 4px; font-size:0.85rem;">Giải thích công thức và ý nghĩa các chỉ tiêu trong báo cáo</p>
+          <p style="color: var(--color-text-secondary); margin-top: 4px; font-size:0.85rem;">Giải thích công thức báo cáo và hướng dẫn phân quyền hệ thống</p>
         </div>
       </div>
 
@@ -162,6 +245,7 @@ ASMS.Pages.Guide = {
             <p style="color:var(--color-text-secondary);font-size:0.84rem;margin:0 0 4px 44px;">${sec.desc}</p>
             ${sec.note ? `<p style="color:var(--color-text-tertiary);font-size:0.78rem;margin:0 0 12px 44px;font-style:italic;">⚙️ ${sec.note}</p>` : '<div style="height:8px;"></div>'}
 
+            ${sec.html ? sec.html : `
             <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
               <table class="data-table" style="font-size:0.84rem;">
                 <thead>
@@ -180,7 +264,7 @@ ASMS.Pages.Guide = {
                     </tr>`).join('')}
                 </tbody>
               </table>
-            </div>
+            </div>`}
           </section>`).join('')}
 
         <div style="text-align:center;color:var(--color-text-tertiary);font-size:0.78rem;padding:12px 0 8px;">
