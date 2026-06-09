@@ -2318,7 +2318,21 @@ ASMS.Pages.Tasks = {
       const done = pt.filter(t => t.status === 'completed').length;
       const over = pt.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now).length;
       const prog = pt.length > 0 ? Math.round(pt.reduce((s,t) => s+(t.progress||0),0)/pt.length) : 0;
-      return { total: pt.length, done, over, prog };
+
+      // ── Thống kê thời gian THỰC TẾ (suy ra từ task) ──────────────
+      const proj = projects.find(p => p.id === projId);
+      const startMsArr = [];
+      pt.forEach(t => { const d = t.startDate || t.createdAt; if (d) startMsArr.push(new Date(d).getTime()); });
+      if (proj && proj.startDate) startMsArr.push(new Date(proj.startDate).getTime());
+      if (proj && proj.createdAt)  startMsArr.push(new Date(proj.createdAt).getTime());
+      const startMs = startMsArr.length ? Math.min(...startMsArr) : null;
+      // Đã hoàn thành = mọi task xong (hoặc dự án đánh dấu hoàn thành)
+      const finished = (proj && proj.status === 'completed') || (pt.length > 0 && done === pt.length);
+      const compMsArr = pt.filter(t => t.status === 'completed' && t.completedDate).map(t => new Date(t.completedDate).getTime());
+      const actualEndMs = (finished && compMsArr.length) ? Math.max(...compMsArr) : null;
+      const durationDays = (startMs != null && actualEndMs != null) ? Math.max(0, Math.round((actualEndMs - startMs) / 86400000)) : null;
+      const runningDays  = (startMs != null && actualEndMs == null) ? Math.max(0, Math.round((now.getTime() - startMs) / 86400000)) : null;
+      return { total: pt.length, done, over, prog, startMs, actualEndMs, durationDays, runningDays };
     };
 
     const mode = this._projectViewMode || 'card';
@@ -2410,6 +2424,8 @@ ASMS.Pages.Tasks = {
               <th style="padding:11px 14px;border-bottom:2px solid var(--color-border);">Tiến độ</th>
               <th style="padding:11px 14px;text-align:center;border-bottom:2px solid var(--color-border);">Trạng thái</th>
               <th style="padding:11px 14px;text-align:center;border-bottom:2px solid var(--color-border);">Hạn chót</th>
+              <th style="padding:11px 14px;text-align:center;border-bottom:2px solid var(--color-border);" title="Ngày hoàn thành thực tế (lúc nhân sự ấn xong task cuối)">Kết thúc (TT)</th>
+              <th style="padding:11px 14px;text-align:center;border-bottom:2px solid var(--color-border);" title="Tổng thời gian từ lúc bắt đầu đến khi hoàn thành thực tế">Tổng thời gian</th>
               <th style="padding:11px 14px;text-align:center;border-bottom:2px solid var(--color-border);"></th>
             </tr>
           </thead>
@@ -2447,6 +2463,8 @@ ASMS.Pages.Tasks = {
                     <span class="badge ${p.status==='completed'?'badge--success':'badge--info'}" style="font-size:0.68rem;">${p.status==='completed'?'Hoàn thành':'Đang làm'}</span>
                   </td>
                   <td style="padding:10px 14px;text-align:center;font-size:0.75rem;color:${isOverdue?'var(--color-danger)':'inherit'};font-weight:${isOverdue?'700':'400'};">${p.dueDate?ASMS.Utils.formatDate(p.dueDate):'—'}</td>
+                  <td style="padding:10px 14px;text-align:center;font-size:0.75rem;">${s.actualEndMs ? `<span style="color:var(--color-success);font-weight:600;">${ASMS.Utils.formatDate(new Date(s.actualEndMs).toISOString())}</span>` : '<span style="color:var(--color-text-tertiary);">Chưa xong</span>'}</td>
+                  <td style="padding:10px 14px;text-align:center;font-size:0.78rem;">${s.durationDays != null ? `<strong>${s.durationDays}</strong> ngày` : (s.runningDays != null ? `<span style="color:var(--color-text-tertiary);">đang chạy ${s.runningDays}n</span>` : '—')}</td>
                   <td style="padding:10px 14px;text-align:center;">
                     <div style="display:flex;gap:5px;justify-content:center;">
                       <button class="btn btn--ghost btn--sm btn-project-report" data-project-id="${p.id}" title="Báo cáo" style="padding:4px 8px;">
