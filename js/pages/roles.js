@@ -24,6 +24,51 @@ ASMS.Pages.Roles = (() => {
   }
   function _esc(s) { return ASMS.Utils.escapeHtml(s == null ? '' : String(s)); }
 
+  // ─── HƯỚNG DẪN (gập/mở) ─────────────────────────────────────────
+  function _guideHtml() {
+    const chip = (t) => `<span style="display:inline-block;padding:1px 7px;border-radius:6px;background:var(--color-bg-tertiary);border:1px solid var(--color-border);font-size:0.72rem;font-weight:600;">${t}</span>`;
+    return `
+      <details style="margin-bottom:14px;border:1px solid var(--color-border);border-radius:10px;overflow:hidden;background:var(--color-card-bg);">
+        <summary style="cursor:pointer;list-style:none;padding:12px 16px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.9rem;background:var(--color-accent-bg);">
+          <i data-lucide="help-circle" style="width:17px;height:17px;color:var(--color-accent);"></i>
+          Hướng dẫn phân quyền — cách hoạt động & cách dùng
+          <span style="margin-left:auto;font-weight:400;font-size:0.78rem;color:var(--color-text-tertiary);">(bấm để mở/đóng)</span>
+        </summary>
+        <div style="padding:16px;font-size:0.85rem;line-height:1.75;color:var(--color-text-secondary);">
+
+          <div style="font-weight:700;color:var(--color-text);margin-bottom:4px;">🧩 Cơ chế 2 tầng</div>
+          <ul style="margin:0 0 14px;padding-left:20px;">
+            <li><b>Tầng 1 — Vị trí (bộ quyền mẫu):</b> định nghĩa sẵn quyền cho từng vị trí (Quản lý, Nhân viên, Kế toán…) ngay tại bảng bên dưới. Gán vị trí cho nhân viên là họ có ngay bộ quyền đó.</li>
+            <li><b>Tầng 2 — Quyền riêng từng người:</b> mở hồ sơ một nhân viên rồi tinh chỉnh thêm/bớt → <b>ghi đè</b> vị trí cho riêng người đó. Hai người cùng vị trí vẫn có thể khác quyền.</li>
+          </ul>
+
+          <div style="font-weight:700;color:var(--color-text);margin-bottom:4px;">📋 Quy trình 3 bước</div>
+          <ol style="margin:0 0 14px;padding-left:20px;">
+            <li><b>Tạo/sửa vị trí</b> ở bảng dưới (bấm ✏️) — tick từng <i>thao tác</i> trên từng <i>đối tượng</i>.</li>
+            <li>Vào <b>Cài đặt → Quản lý người dùng → Sửa</b> nhân viên → chọn <b>Vị trí</b>.</li>
+            <li>Nếu cần khác biệt: bấm <b>"Xem & tinh chỉnh quyền…"</b> để chỉnh riêng cho người đó.</li>
+          </ol>
+
+          <div style="font-weight:700;color:var(--color-text);margin-bottom:4px;">⚙️ 7 cột thao tác nghĩa là gì</div>
+          <div style="margin-bottom:14px;">
+            ${chip('Xem')} chỉ đọc · ${chip('Thêm')} tạo mới · ${chip('Sửa')} chỉnh sửa · ${chip('Xóa')} xóa bản ghi ·
+            ${chip('Xuất Excel')} tải dữ liệu ra file · ${chip('Duyệt')} phê duyệt (chỉ Công việc) · ${chip('Cấu hình')} thiết lập (vd lương, danh mục).
+            <div style="margin-top:6px;color:var(--color-text-tertiary);font-size:0.8rem;">Ô <b>·</b> = đối tượng đó không có thao tác này.</div>
+          </div>
+
+          <div style="font-weight:700;color:var(--color-text);margin-bottom:4px;">🔒 Dữ liệu khách hàng nhạy cảm</div>
+          <p style="margin:0 0 14px;">Khối <b>"Dữ liệu khách hàng"</b> trong ma trận cho phép ẩn/hiện riêng 3 mảng: <b>Mức phí & hợp đồng</b>, <b>Số liệu tài chính</b> (doanh thu/chi phí/lợi nhuận), <b>Thông tin liên hệ</b>. Bỏ tick = vị trí/nhân viên đó không thấy mảng dữ liệu đó.</p>
+
+          <div style="font-weight:700;color:var(--color-text);margin-bottom:4px;">📁 Phạm vi dự án (giới hạn theo dữ liệu)</div>
+          <p style="margin:0 0 14px;">Trong hồ sơ nhân viên, bật <b>"Giới hạn theo dự án được giao"</b> rồi chọn dự án → nhân viên chỉ thấy <b>khách hàng & công việc của các dự án đó</b>. Mỗi dự án chọn <b>"Toàn bộ việc"</b> hoặc <b>"Chỉ việc của mình"</b>. Cũng gán được từ màn dự án (menu → "Thành viên dự án").</p>
+
+          <div style="padding:10px 14px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:8px;color:var(--color-warning);font-size:0.82rem;">
+            <b>Lưu ý:</b> Vị trí <b>Quản trị viên</b> luôn toàn quyền (không chỉnh được). Mọi thay đổi quyền chỉ có hiệu lực <b>sau khi nhân viên đăng nhập lại</b>.
+          </div>
+        </div>
+      </details>`;
+  }
+
   // ─── RENDER ──────────────────────────────────────────────────────
   // Phần thân (toolbar + bảng + ghi chú) — dùng cho cả trang riêng lẫn nhúng vào Cài đặt.
   function _bodyHtml() {
@@ -57,6 +102,7 @@ ASMS.Pages.Roles = (() => {
     }).join('');
 
     return `
+      ${_guideHtml()}
       <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
         <button class="btn btn--primary btn--sm" id="btn-create-role"><i data-lucide="plus" style="width:15px;height:15px;margin-right:5px;"></i>Tạo vị trí mới</button>
       </div>
