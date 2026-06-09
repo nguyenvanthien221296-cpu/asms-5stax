@@ -127,13 +127,18 @@ ASMS.Auth = (() => {
     }
 
     currentUser = _buildSession(profile);
-    // Tính quyền tổng hợp (đa vai trò) vào session để gating UI
+    // Tính quyền hiệu lực (vị trí + quyền RIÊNG ghi đè nếu có) vào session để gating UI
     const roleIds = ASMS.Permissions.rolesOf(profile);
-    const eff = ASMS.Permissions.computeEffective(roleIds);
+    const eff = ASMS.Permissions.computeEffectiveForUser(profile);
     currentUser.roleIds     = roleIds;
+    currentUser.grants      = eff.grants;
     currentUser.permissions = eff.permissions;
+    currentUser.sections    = eff.sections;
     currentUser.actions     = eff.actions;
     currentUser.isAdmin     = eff.isAdmin;
+    // Pha 4: phạm vi dự án (row-level scope)
+    currentUser.scoped       = !!profile.scoped;
+    currentUser.projectScope = Array.isArray(profile.projectScope) ? profile.projectScope : [];
 
     const uid = fb.currentUser.uid;
 
@@ -143,9 +148,9 @@ ASMS.Auth = (() => {
     ASMS.Store.update('users', profile.id, patch);
 
     // roles/{uid} (quyền tổng hợp cho Security Rules) CHỈ do admin ghi.
-    // Khi admin đăng nhập -> bổ sung quyền tinh mặc định (1 lần) + đồng bộ roles/{uid}.
+    // Khi admin đăng nhập -> migrate vai trò cũ sang grants (1 lần) + đồng bộ roles/{uid}.
     if (eff.isAdmin) {
-      _ensureRoleActionBaselines();
+      _ensureGrantsMigration();
       syncAllRolesDocs();
     }
 
@@ -160,10 +165,14 @@ ASMS.Auth = (() => {
     const db = window.ASMS.fb && window.ASMS.fb.db;
     if (!db || !uid || !user) return;
     const roleIds = ASMS.Permissions.rolesOf(user);
-    const eff = ASMS.Permissions.computeEffective(roleIds);
+    const eff = ASMS.Permissions.computeEffectiveForUser(user);
     db.collection('roles').doc(uid).set({
       roleIds, role: roleIds[0] || 'staff',
-      permissions: eff.permissions, actions: eff.actions, isAdmin: eff.isAdmin,
+      grants: eff.grants, permissions: eff.permissions, sections: eff.sections,
+      actions: eff.actions, isAdmin: eff.isAdmin,
+      // Pha 4: phạm vi dự án (cho Firestore Rules ở 4.2)
+      scoped: !!user.scoped,
+      scopedProjectIds: (Array.isArray(user.projectScope) ? user.projectScope : []).map(s => s.projectId).filter(Boolean),
       userId: user.id, email: user.email, fullName: user.fullName,
       updatedAt: new Date().toISOString()
     }, { merge: true }).catch(e => console.warn('[Auth] ghi roles lỗi', uid, e.code || e.message));
@@ -174,15 +183,20 @@ ASMS.Auth = (() => {
     ASMS.Store.getAll('users').forEach(u => { if (u.authUid) _writeRolesDoc(u.authUid, u); });
   }
 
-  // Bổ sung quyền tinh mặc định cho các vai trò chuẩn — CHẠY 1 LẦN/vai trò
-  // (cộng dồn, không xóa; có cờ _actionsBaseline để không ghi đè tùy chỉnh sau này).
-  function _ensureRoleActionBaselines() {
+  // Migrate vai trò CŨ (chỉ có permissions/actions) sang mô hình ma trận grants
+  // + hạng mục dữ liệu sections — CHẠY 1 LẦN/vai trò (cờ _grantsMigrated).
+  // Vai trò đã có grants sẽ được bổ sung đối tượng/section còn thiếu mà không ghi đè.
+  function _ensureGrantsMigration() {
+    const P = ASMS.Permissions;
     ASMS.Store.getAll('roleDefinitions').forEach(rd => {
-      if (rd._actionsBaseline) return;
-      const base = ASMS.Permissions.defaultActionsFor(rd.id);
-      if (!base) return; // vai trò admin tự tạo -> bỏ qua
-      const merged = Array.from(new Set([...(rd.actions || []), ...base]));
-      ASMS.Store.update('roleDefinitions', rd.id, { actions: merged, _actionsBaseline: true });
+      if (rd._grantsMigrated) return;
+      // grants: ưu tiên cái đã có; suy ra phần thiếu từ định nghĩa cũ
+      const derived = P.grantsFromLegacy(rd);
+      const grants = Object.assign({}, derived, rd.grants || {});
+      // sections: suy ra (giữ hành vi cũ) rồi đè bằng cái đã lưu nếu có
+      const secDerived = P.sectionsOfRole(rd);
+      const sections = Object.assign({}, secDerived, rd.sections || {});
+      ASMS.Store.update('roleDefinitions', rd.id, { grants, sections, _grantsMigrated: true });
     });
   }
 
@@ -238,6 +252,38 @@ ASMS.Auth = (() => {
     if (!u) return false;
     if (isSuperAdmin(u)) return true;
     return !!(u.actions && u.actions.includes(action));
+  }
+
+  // Quyền THAO TÁC chi tiết trên 1 đối tượng (object id + op id).
+  //  op ∈ use/add/edit/delete/export/approve/config.
+  function canPerform(objectId, op) {
+    const u = getCurrentUser();
+    if (!u) return false;
+    if (isSuperAdmin(u)) return true;
+    return !!(u.grants && u.grants[objectId] && u.grants[objectId][op]);
+  }
+
+  // Quyền XEM một HẠNG MỤC CON (section id, vd: 'customers_fees').
+  //  - section nhạy cảm: phải được cấp tường minh mới thấy.
+  //  - section không nhạy cảm: kế thừa quyền view của phân hệ cha.
+  function canViewSection(sectionId) {
+    const u = getCurrentUser();
+    if (!u) return false;
+    if (isSuperAdmin(u)) return true;
+    if (u.sections && u.sections[sectionId] && u.sections[sectionId].view) return true;
+    const def = ASMS.Permissions.sectionDef(sectionId);
+    if (def && !def.sensitive) return canView(def.module);
+    return false;
+  }
+  // Quyền SỬA một hạng mục con
+  function canEditSection(sectionId) {
+    const u = getCurrentUser();
+    if (!u) return false;
+    if (isSuperAdmin(u)) return true;
+    if (u.sections && u.sections[sectionId] && u.sections[sectionId].edit) return true;
+    const def = ASMS.Permissions.sectionDef(sectionId);
+    if (def && !def.sensitive) return canEdit(def.module);
+    return false;
   }
 
   // ─── KIỂM TRA QUYỀN (cũ — giữ tương thích) ──────────────────────
@@ -414,6 +460,79 @@ ASMS.Auth = (() => {
   // Tương thích cũ: gán 1 vai trò
   function setUserRole(userId, role) { return setUserRoles(userId, [role]); }
 
+  // TẦNG 2 — đặt quyền RIÊNG cho 1 nhân viên (ghi đè vị trí). grants/sections từ ma trận.
+  function setUserPermissions(userId, grants, sections) {
+    const user = ASMS.Store.getById('users', userId);
+    if (!user) return { error: 'Không tìm thấy người dùng.' };
+    if (ASMS.Permissions.rolesOf(user).includes('admin'))
+      return { error: 'Không thể đặt quyền riêng cho tài khoản Quản trị viên (luôn toàn quyền).' };
+    ASMS.Store.update('users', userId, { customPermissions: true, grants: grants || {}, sections: sections || {} });
+    const u2 = ASMS.Store.getById('users', userId);
+    if (u2 && u2.authUid) _writeRolesDoc(u2.authUid, u2);
+    if (ASMS.ActivityLog) ASMS.ActivityLog.log('Phân quyền riêng', 'system', `Đặt quyền riêng cho ${user.fullName}`);
+    return { success: true };
+  }
+
+  // PHA 4 — đặt PHẠM VI DỰ ÁN cho 1 nhân viên.
+  //  scoped=false -> thấy tất cả; scoped=true -> chỉ thấy projectScope=[{projectId,mode}].
+  function setUserScope(userId, scoped, projectScope) {
+    const user = ASMS.Store.getById('users', userId);
+    if (!user) return { error: 'Không tìm thấy người dùng.' };
+    const clean = (Array.isArray(projectScope) ? projectScope : [])
+      .filter(s => s && s.projectId)
+      .map(s => ({ projectId: s.projectId, mode: s.mode === 'assigned' ? 'assigned' : 'full' }));
+    ASMS.Store.update('users', userId, { scoped: !!scoped, projectScope: clean });
+    const u2 = ASMS.Store.getById('users', userId);
+    if (u2 && u2.authUid) _writeRolesDoc(u2.authUid, u2);
+    if (ASMS.ActivityLog) ASMS.ActivityLog.log('Đặt phạm vi dự án', 'system',
+      `${user.fullName}: ${scoped ? clean.length + ' dự án' : 'toàn bộ'}`);
+    return { success: true };
+  }
+
+  // PHA 4 — gán THÀNH VIÊN cho 1 dự án (cập nhật projectScope của từng user).
+  //  members = [{userId, mode}]. KHÔNG đổi cờ scoped của user (membership chỉ có
+  //  tác dụng với user đã bật scoped). Chỉ ghi user có thay đổi.
+  function setProjectMembers(projectId, members) {
+    if (!projectId) return { error: 'Thiếu dự án.' };
+    const want = {};
+    (Array.isArray(members) ? members : []).forEach(m => {
+      if (m && m.userId) want[m.userId] = (m.mode === 'assigned' ? 'assigned' : 'full');
+    });
+    let changed = 0;
+    ASMS.Store.getAll('users').forEach(u => {
+      const list = Array.isArray(u.projectScope) ? u.projectScope.slice() : [];
+      const idx = list.findIndex(s => s.projectId === projectId);
+      const has = Object.prototype.hasOwnProperty.call(want, u.id);
+      let dirty = false;
+      if (has) {
+        if (idx === -1) { list.push({ projectId, mode: want[u.id] }); dirty = true; }
+        else if (list[idx].mode !== want[u.id]) { list[idx] = { projectId, mode: want[u.id] }; dirty = true; }
+      } else if (idx !== -1) {
+        list.splice(idx, 1); dirty = true;
+      }
+      if (dirty) {
+        ASMS.Store.update('users', u.id, { projectScope: list });
+        const u2 = ASMS.Store.getById('users', u.id);
+        if (u2 && u2.authUid) _writeRolesDoc(u2.authUid, u2);
+        changed++;
+      }
+    });
+    if (ASMS.ActivityLog) ASMS.ActivityLog.log('Cập nhật thành viên dự án', 'operations',
+      `Dự án ${projectId}: ${Object.keys(want).length} thành viên`);
+    return { success: true, changed };
+  }
+
+  // Bỏ quyền riêng -> quay về theo vị trí (vai trò).
+  function clearUserPermissions(userId) {
+    const user = ASMS.Store.getById('users', userId);
+    if (!user) return { error: 'Không tìm thấy người dùng.' };
+    ASMS.Store.update('users', userId, { customPermissions: false });
+    const u2 = ASMS.Store.getById('users', userId);
+    if (u2 && u2.authUid) _writeRolesDoc(u2.authUid, u2);
+    if (ASMS.ActivityLog) ASMS.ActivityLog.log('Bỏ quyền riêng', 'system', `${user.fullName} quay về quyền theo vị trí`);
+    return { success: true };
+  }
+
   // Admin đặt lại mật khẩu: gửi email đặt lại của Firebase tới user.
   // (Client SDK không thể tự đặt mật khẩu cho tài khoản khác — đây là cách chuẩn.)
   async function adminResetPassword(userId) {
@@ -439,9 +558,9 @@ ASMS.Auth = (() => {
     init, signIn, resolveProfile, logout, updateOwnPassword,
     getCurrentUser, isLoggedIn,
     hasRole, hasPermission, getPermissions,
-    canView, canEdit, canDo,
+    canView, canEdit, canDo, canPerform, canViewSection, canEditSection,
     createUser, updateProfile, changePassword,
-    setUserStatus, setUserRole, setUserRoles, syncAllRolesDocs,
+    setUserStatus, setUserRole, setUserRoles, setUserPermissions, clearUserPermissions, setUserScope, setProjectMembers, syncAllRolesDocs,
     adminResetPassword, deleteUser
   };
 })();

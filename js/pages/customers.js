@@ -75,6 +75,8 @@ ASMS.Pages.Customers = {
 
   _getFilteredCustomers() {
     return ASMS.Store.getAll('customers').filter(c => {
+      // Pha 4: nhân viên bị giới hạn chỉ thấy KH thuộc dự án được giao
+      if (ASMS.Scope && ASMS.Scope.isScoped() && !ASMS.Scope.canSeeCustomer(c.id)) return false;
       if (this._filters.search) {
         const s = this._filters.search.toLowerCase();
         if (![ c.companyName, c.shortName, c.taxCode, c.contactPerson, c.id ]
@@ -137,18 +139,6 @@ ASMS.Pages.Customers = {
     return employees.filter(e => empIds.has(e.id));
   },
 
-  _getCustomerLaborCost(customerId) {
-    const tasks = this._getCustomerTasks(customerId);
-    const employees = ASMS.Store.getAll('employees');
-    const DEFAULT_HOURLY = 150000;
-    return tasks.reduce((sum, t) => {
-      const emp = employees.find(e => e.id === t.assigneeId);
-      const base = emp ? (emp.salaryBase || emp.salary || 0) : 0;
-      const hourlyRate = base ? Math.round(base / 160) : DEFAULT_HOURLY;
-      return sum + ((t.actualHours || 0) * hourlyRate);
-    }, 0);
-  },
-
   _getCustomerServiceCount(customerId) {
     const serviceTypes = new Set(this._getCustomerTasks(customerId).map(t => t.serviceType).filter(Boolean));
     return serviceTypes.size;
@@ -208,6 +198,8 @@ ASMS.Pages.Customers = {
         ? '<i data-lucide="arrow-up" style="width:14px;height:14px"></i>'
         : '<i data-lucide="arrow-down" style="width:14px;height:14px"></i>';
     };
+    const showFees = ASMS.Auth.canViewSection('customers_fees');
+    const showContacts = ASMS.Auth.canViewSection('customers_contacts');
 
     return `
       <div class="table-responsive">
@@ -217,19 +209,17 @@ ASMS.Pages.Customers = {
               <th class="sortable" data-sort="id">Mã KH ${si('id')}</th>
               <th class="sortable" data-sort="companyName">Tên công ty ${si('companyName')}</th>
               <th class="sortable" data-sort="taxCode">MST ${si('taxCode')}</th>
-              <th>Người liên hệ</th>
-              <th class="sortable" data-sort="monthlyFee" style="text-align:right">Phí hàng tháng ${si('monthlyFee')}</th>
+              ${showContacts ? `<th>Người liên hệ</th>` : ''}
+              ${showFees ? `<th class="sortable" data-sort="monthlyFee" style="text-align:right">Phí hàng tháng ${si('monthlyFee')}</th>` : ''}
               <th>Trạng thái HĐ</th>
               <th style="text-align:center">Dịch vụ</th>
               <th style="text-align:center">Nhân sự</th>
-              <th style="text-align:right">Chi phí NS</th>
               <th>Hành động</th>
             </tr>
           </thead>
           <tbody>
             ${customers.map(cust => {
               const staffCount = this._getCustomerStaff(cust.id).length;
-              const laborCost  = this._getCustomerLaborCost(cust.id);
               const svcCount   = this._getCustomerServiceCount(cust.id);
               return `
                 <tr>
@@ -241,18 +231,15 @@ ASMS.Pages.Customers = {
                     ${cust.shortName ? `<div style="font-size:0.72rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(cust.shortName)}</div>` : ''}
                   </td>
                   <td>${ASMS.Utils.escapeHtml(cust.taxCode || '—')}</td>
-                  <td>
+                  ${showContacts ? `<td>
                     <div>${ASMS.Utils.escapeHtml(cust.contactPerson || '—')}</div>
                     ${cust.contactPhone ? `<small style="color:var(--color-text-secondary)">${ASMS.Utils.escapeHtml(cust.contactPhone)}</small>` : ''}
-                  </td>
-                  <td style="text-align:right;font-weight:600">${cust.monthlyFee ? ASMS.Utils.formatCurrency(cust.monthlyFee) : '—'}</td>
+                  </td>` : ''}
+                  ${showFees ? `<td style="text-align:right;font-weight:600">${cust.monthlyFee ? ASMS.Utils.formatCurrency(cust.monthlyFee) : '—'}</td>` : ''}
                   <td>${this._getStatusBadge(cust.status || 'active')}</td>
                   <td style="text-align:center"><span class="badge badge--info">${svcCount}</span></td>
                   <td style="text-align:center">
                     <span class="badge ${staffCount > 0 ? 'badge--info' : 'badge--secondary'}">${staffCount}</span>
-                  </td>
-                  <td style="text-align:right;font-size:0.78rem;color:${laborCost>0?'var(--color-danger)':'var(--color-text-tertiary)'};">
-                    ${laborCost > 0 ? ASMS.Utils.formatCurrency(laborCost) : '—'}
                   </td>
                   <td>
                     <div class="btn-group">
@@ -274,28 +261,37 @@ ASMS.Pages.Customers = {
   _renderDetailView(customerId) {
     const customer = ASMS.Store.getById('customers', customerId);
     if (!customer) { this._detailCustomerId = null; return this.render(); }
+    // Pha 4: chặn xem chi tiết KH ngoài phạm vi được giao
+    if (ASMS.Scope && ASMS.Scope.isScoped() && !ASMS.Scope.canSeeCustomer(customerId)) {
+      this._detailCustomerId = null;
+      ASMS.Utils.showNotification('Bạn không có quyền xem khách hàng này.', 'error');
+      return this.render();
+    }
 
     const tasks     = this._getCustomerTasks(customerId);
     const projects  = ASMS.Store.query('projects', p => p.customerId === customerId);
     const invoices  = ASMS.Store.query('invoices', inv => inv.customerId === customerId);
     const employees = ASMS.Store.getAll('employees');
     const staff     = this._getCustomerStaff(customerId);
-    const laborCost = this._getCustomerLaborCost(customerId);
 
+    const showFin = ASMS.Auth.canViewSection('customers_financials');
     const totalRevenue  = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + (i.amount||0), 0);
     const totalExpenses = ASMS.Store.query('expenses', e => e.customerId === customerId).reduce((s, e) => s + (e.amount||0), 0);
-    const profit = totalRevenue - totalExpenses - laborCost;
+    const profit = totalRevenue - totalExpenses;
 
+    // Tab có số liệu tài chính KH (chi phí, ngân sách DT) chỉ hiện khi có quyền xem số liệu tài chính.
     const tabs = [
       { id: 'info',      label: 'Thông tin',      icon: 'info' },
       { id: 'contracts', label: 'Hợp đồng',       icon: 'file-signature' },
       { id: 'services',  label: 'Dịch vụ',        icon: 'briefcase' },
-      { id: 'budget',    label: 'Ngân sách DT',   icon: 'target' },
+      { id: 'budget',    label: 'Ngân sách DT',   icon: 'target',   fin: true },
       { id: 'projects',  label: 'Dự án',          icon: 'folder-open' },
       { id: 'staff',     label: 'Nhân sự',        icon: 'users' },
-      { id: 'costs',     label: 'Chi phí',        icon: 'receipt' },
+      { id: 'costs',     label: 'Chi phí',        icon: 'receipt',  fin: true },
       { id: 'analytics', label: 'Phân tích',      icon: 'bar-chart-2' },
-    ];
+    ].filter(t => showFin || !t.fin);
+    // Nếu tab đang mở bị ẩn do thiếu quyền -> quay về tab Thông tin
+    if (!tabs.some(t => t.id === this._detailTab)) this._detailTab = 'info';
 
     return `
       <div class="page-header" style="flex-wrap:wrap;gap:8px;">
@@ -321,15 +317,11 @@ ASMS.Pages.Customers = {
       <div class="page-content">
         <!-- KPI Cards -->
         <div class="stats-grid" style="margin-bottom:16px;">
+          ${showFin ? `
           <div class="stat-card stat-card--success">
             <div class="stat-card__icon"><i data-lucide="trending-up"></i></div>
             <div class="stat-card__value">${ASMS.Utils.formatCurrency(totalRevenue)}</div>
             <div class="stat-card__label">Tổng doanh thu</div>
-          </div>
-          <div class="stat-card stat-card--danger">
-            <div class="stat-card__icon"><i data-lucide="users"></i></div>
-            <div class="stat-card__value">${ASMS.Utils.formatCurrency(laborCost)}</div>
-            <div class="stat-card__label">Chi phí nhân sự (${staff.length} NS)</div>
           </div>
           <div class="stat-card stat-card--warning">
             <div class="stat-card__icon"><i data-lucide="trending-down"></i></div>
@@ -340,7 +332,7 @@ ASMS.Pages.Customers = {
             <div class="stat-card__icon"><i data-lucide="wallet"></i></div>
             <div class="stat-card__value">${ASMS.Utils.formatCurrency(profit)}</div>
             <div class="stat-card__label">Lợi nhuận ước tính</div>
-          </div>
+          </div>` : ''}
           <div class="stat-card stat-card--info">
             <div class="stat-card__icon"><i data-lucide="clipboard-list"></i></div>
             <div class="stat-card__value">${tasks.length}</div>
@@ -363,7 +355,7 @@ ASMS.Pages.Customers = {
 
         ${tabs.map(t => `
           <div class="tab-content ${this._detailTab === t.id ? 'tab-content--active' : ''}" id="tab-${t.id}" style="display:${this._detailTab === t.id ? 'block' : 'none'}">
-            ${this['_renderTab' + t.id.charAt(0).toUpperCase() + t.id.slice(1)](customer, { tasks, projects, invoices, employees, staff, laborCost })}
+            ${this['_renderTab' + t.id.charAt(0).toUpperCase() + t.id.slice(1)](customer, { tasks, projects, invoices, employees, staff })}
           </div>`).join('')}
       </div>`;
   },
@@ -371,6 +363,8 @@ ASMS.Pages.Customers = {
   // ─── Tab: Thông tin ─────────────────────────────────────────────────────
 
   _renderTabInfo(customer) {
+    const showFees = ASMS.Auth.canViewSection('customers_fees');
+    const showContacts = ASMS.Auth.canViewSection('customers_contacts');
     return `
       <div class="detail-info-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
         <!-- Thông tin chung -->
@@ -385,7 +379,7 @@ ASMS.Pages.Customers = {
               ['Văn phòng QL',    customer.managingOffice || '—'],
               ['Trạng thái HĐ',   this._getStatusBadge(customer.status || 'active')],
               ['Trạng thái DN',   this._getBusinessStatusBadge(customer.businessStatus || 'operating')],
-              ['Phí hàng tháng',  `<strong style="color:var(--color-success)">${customer.monthlyFee ? ASMS.Utils.formatCurrency(customer.monthlyFee) : '—'}</strong>`],
+              ...(showFees ? [['Phí hàng tháng',  `<strong style="color:var(--color-success)">${customer.monthlyFee ? ASMS.Utils.formatCurrency(customer.monthlyFee) : '—'}</strong>`]] : []),
               ['Ngày bắt đầu HĐ', customer.contractStart ? ASMS.Utils.formatDate(customer.contractStart) : '—'],
               ['Ngày kết thúc HĐ',customer.contractEnd ? ASMS.Utils.formatDate(customer.contractEnd) : '—'],
             ].map(([l,v]) => `
@@ -397,6 +391,7 @@ ASMS.Pages.Customers = {
         </div>
 
         <!-- Liên lạc -->
+        ${showContacts ? `
         <div class="detail-info-card">
           <h4><i data-lucide="phone"></i> Thông tin liên lạc</h4>
           <div class="detail-info-rows">
@@ -414,7 +409,7 @@ ASMS.Pages.Customers = {
                 <span class="detail-info-row__value">${v}</span>
               </div>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       </div>
 
       ${customer.notes ? `
@@ -428,6 +423,7 @@ ASMS.Pages.Customers = {
 
   _renderTabContracts(customer) {
     const contracts = customer.contracts || [];
+    const showFees = ASMS.Auth.canViewSection('customers_fees');
     return `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
         <div style="font-size:0.85rem;font-weight:600;color:var(--color-text-secondary);">
@@ -459,7 +455,7 @@ ASMS.Pages.Customers = {
               </div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px;">
                 ${[
-                  ['Giá trị HĐ', ct.value ? ASMS.Utils.formatCurrency(ct.value) : '—'],
+                  ...(showFees ? [['Giá trị HĐ', ct.value ? ASMS.Utils.formatCurrency(ct.value) : '—']] : []),
                   ['Bắt đầu',    ct.startDate ? ASMS.Utils.formatDate(ct.startDate) : '—'],
                   ['Kết thúc',   ct.endDate   ? ASMS.Utils.formatDate(ct.endDate)   : '—'],
                   ['Ký ngày',    ct.signDate  ? ASMS.Utils.formatDate(ct.signDate)  : '—'],
@@ -758,7 +754,6 @@ ASMS.Pages.Customers = {
         <div class="empty-state__text">Nhân sự được giao công việc cho khách hàng này sẽ hiển thị ở đây</div>
       </div>`;
 
-    const DEFAULT_HOURLY = 150000;
     return `
       <table class="data-table">
         <thead>
@@ -768,7 +763,6 @@ ASMS.Pages.Customers = {
             <th style="text-align:center">Công việc</th>
             <th style="text-align:center">Đang làm</th>
             <th style="text-align:right">Giờ thực tế</th>
-            <th style="text-align:right">Chi phí NS (ước tính)</th>
           </tr>
         </thead>
         <tbody>
@@ -776,8 +770,6 @@ ASMS.Pages.Customers = {
             const empTasks  = tasks.filter(t => t.assigneeId === emp.id);
             const active    = empTasks.filter(t => t.status !== 'completed').length;
             const totalHrs  = empTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
-            const hourly    = emp.salaryBase ? Math.round(emp.salaryBase / 160) : DEFAULT_HOURLY;
-            const cost      = totalHrs * hourly;
             return `
               <tr>
                 <td>
@@ -795,7 +787,6 @@ ASMS.Pages.Customers = {
                   <span class="badge ${active > 0 ? 'badge--info' : 'badge--success'}">${active}</span>
                 </td>
                 <td style="text-align:right;font-weight:600;">${totalHrs.toFixed(1)} h</td>
-                <td style="text-align:right;color:var(--color-danger);font-weight:600;">${ASMS.Utils.formatCurrency(cost)}</td>
               </tr>`;
           }).join('')}
         </tbody>
@@ -803,7 +794,6 @@ ASMS.Pages.Customers = {
           <tr style="font-weight:700;background:var(--color-bg-tertiary);">
             <td colspan="4">Tổng cộng</td>
             <td style="text-align:right;">${tasks.reduce((s,t)=>s+(t.actualHours||0),0).toFixed(1)} h</td>
-            <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(this._getCustomerLaborCost(customer.id))}</td>
           </tr>
         </tfoot>
       </table>`;
@@ -811,17 +801,16 @@ ASMS.Pages.Customers = {
 
   // ─── Tab: Chi phí ───────────────────────────────────────────────────────
 
-  _renderTabCosts(customer, { invoices, laborCost }) {
+  _renderTabCosts(customer, { invoices }) {
     const expenses = ASMS.Store.query('expenses', e => e.customerId === customer.id);
     const totalRevenue  = invoices.filter(i => i.status === 'paid').reduce((s,i) => s+(i.amount||0), 0);
     const totalExpenses = expenses.reduce((s,e) => s+(e.amount||0), 0);
-    const profit = totalRevenue - totalExpenses - laborCost;
+    const profit = totalRevenue - totalExpenses;
 
     return `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px;">
         ${[
           ['Doanh thu', totalRevenue, 'trending-up', 'var(--color-success)'],
-          ['Chi phí NS', laborCost, 'users', 'var(--color-danger)'],
           ['Chi phí khác', totalExpenses, 'receipt', 'var(--color-warning)'],
           ['Lợi nhuận', profit, 'wallet', profit>=0?'var(--color-success)':'var(--color-danger)'],
         ].map(([l,v,icon,color]) => `
@@ -878,6 +867,7 @@ ASMS.Pages.Customers = {
   // ─── Tab: Phân tích ─────────────────────────────────────────────────────
 
   _renderTabAnalytics(customer, { tasks, invoices }) {
+    const showFin = ASMS.Auth.canViewSection('customers_financials');
     const now = new Date();
     const totalT   = tasks.length;
     const doneT    = tasks.filter(t => t.status === 'completed').length;
@@ -930,7 +920,8 @@ ASMS.Pages.Customers = {
           </div>`).join('')}
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;flex-wrap:wrap;">
+      <div style="display:grid;grid-template-columns:${showFin ? '1fr 1fr' : '1fr'};gap:16px;flex-wrap:wrap;">
+        ${showFin ? `
         <!-- Revenue trend -->
         <div class="detail-info-card">
           <h4><i data-lucide="bar-chart-2"></i> Doanh thu 6 tháng gần nhất</h4>
@@ -945,7 +936,7 @@ ASMS.Pages.Customers = {
             }).join('')}
           </div>
           <div style="text-align:right;font-size:0.72rem;color:var(--color-text-tertiary);">Tổng: ${ASMS.Utils.formatCurrency(months.reduce((s,m)=>s+m.value,0))}</div>
-        </div>
+        </div>` : ''}
 
         <!-- Task breakdown -->
         <div class="detail-info-card">
@@ -1282,10 +1273,11 @@ ASMS.Pages.Customers = {
           💼 Hợp đồng & Dịch vụ
         </div>
         <div class="form-row">
+          ${ASMS.Auth.canEditSection('customers_fees') ? `
           <div class="form-group">
             <label class="form-label">Phí hàng tháng (VNĐ)</label>
             <input type="number" class="form-input" id="cust-monthlyFee" value="${c.monthlyFee||''}" min="0" step="100000">
-          </div>
+          </div>` : ''}
           <div class="form-group">
             <label class="form-label">Ngày bắt đầu HĐ</label>
             <input type="date" class="form-input" id="cust-contractStart" value="${c.contractStart?c.contractStart.substring(0,10):''}">
@@ -1335,12 +1327,15 @@ ASMS.Pages.Customers = {
       contact2Person:  g('cust-contact2Person')?.value.trim() || '',
       contact2Email:   g('cust-contact2Email')?.value.trim() || '',
       contact2Phone:   g('cust-contact2Phone')?.value.trim() || '',
-      monthlyFee:      parseFloat(g('cust-monthlyFee')?.value) || 0,
       contractStart:   g('cust-contractStart')?.value || null,
       contractEnd:     g('cust-contractEnd')?.value || null,
       services:        servicesStr ? servicesStr.split(',').map(s => s.trim()).filter(Boolean) : [],
       notes:           g('cust-notes')?.value.trim() || ''
     };
+
+    // Chỉ ghi phí khi ô hiển thị (người dùng có quyền sửa phí) — tránh xóa phí cũ về 0.
+    const feeEl = g('cust-monthlyFee');
+    if (feeEl) data.monthlyFee = parseFloat(feeEl.value) || 0;
 
     if (customerId) {
       ASMS.Store.update('customers', customerId, data);
@@ -1542,6 +1537,8 @@ ASMS.Pages.Customers = {
   // ─── Export ─────────────────────────────────────────────────────────────
 
   _exportCustomers() {
+    const showFees = ASMS.Auth.canViewSection('customers_fees');
+    const showContacts = ASMS.Auth.canViewSection('customers_contacts');
     const customers = this._getSortedCustomers(this._getFilteredCustomers());
     const exportData = customers.map(c => ({
       'Mã KH': c.id,
@@ -1550,15 +1547,16 @@ ASMS.Pages.Customers = {
       'MST': c.taxCode || '',
       'Văn phòng QL': c.managingOffice || '',
       'Địa chỉ': c.address || '',
-      'Người liên hệ': c.contactPerson || '',
-      'Chức vụ': c.contactTitle || '',
-      'Email': c.contactEmail || '',
-      'Điện thoại': c.contactPhone || '',
-      'Phí hàng tháng': c.monthlyFee || 0,
+      ...(showContacts ? {
+        'Người liên hệ': c.contactPerson || '',
+        'Chức vụ': c.contactTitle || '',
+        'Email': c.contactEmail || '',
+        'Điện thoại': c.contactPhone || '',
+      } : {}),
+      ...(showFees ? { 'Phí hàng tháng': c.monthlyFee || 0 } : {}),
       'Trạng thái HĐ': { active: 'Đang HĐ', inactive: 'Tạm ngưng', suspended: 'Đã ngưng' }[c.status] || 'Đang HĐ',
       'Trạng thái DN': { operating: 'Đang HĐ', suspended: 'Tạm ngưng', dissolved: 'Giải thể', bankrupt: 'Phá sản' }[c.businessStatus] || 'Đang HĐ',
       'Số nhân sự': this._getCustomerStaff(c.id).length,
-      'Chi phí NS': this._getCustomerLaborCost(c.id),
       'Dịch vụ': (c.services || []).join(', ')
     }));
     const columns = [
@@ -1568,15 +1566,16 @@ ASMS.Pages.Customers = {
       { header: 'MST',           key: 'MST',           width: 14 },
       { header: 'Văn phòng QL', key: 'Văn phòng QL', width: 20 },
       { header: 'Địa chỉ',      key: 'Địa chỉ',      width: 28 },
-      { header: 'Người liên hệ',key: 'Người liên hệ',width: 18 },
-      { header: 'Chức vụ',      key: 'Chức vụ',      width: 16 },
-      { header: 'Email',         key: 'Email',         width: 24 },
-      { header: 'Điện thoại',   key: 'Điện thoại',   width: 14 },
-      { header: 'Phí hàng tháng',key:'Phí hàng tháng',width:14 },
+      ...(showContacts ? [
+        { header: 'Người liên hệ',key: 'Người liên hệ',width: 18 },
+        { header: 'Chức vụ',      key: 'Chức vụ',      width: 16 },
+        { header: 'Email',         key: 'Email',         width: 24 },
+        { header: 'Điện thoại',   key: 'Điện thoại',   width: 14 },
+      ] : []),
+      ...(showFees ? [{ header: 'Phí hàng tháng',key:'Phí hàng tháng',width:14 }] : []),
       { header: 'Trạng thái HĐ',key: 'Trạng thái HĐ',width:14 },
       { header: 'Trạng thái DN',key: 'Trạng thái DN',width:14 },
       { header: 'Số nhân sự',   key: 'Số nhân sự',   width: 12 },
-      { header: 'Chi phí NS',   key: 'Chi phí NS',   width: 14 },
       { header: 'Dịch vụ',      key: 'Dịch vụ',      width: 24 },
     ];
     ASMS.Utils.exportToExcel(exportData, columns, 'Danh_sach_khach_hang');

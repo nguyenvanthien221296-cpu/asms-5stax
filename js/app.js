@@ -166,7 +166,7 @@ ASMS.App = (() => {
       navSection('HỆ THỐNG', [
         navItem('/guide', 'book-open', 'Hướng dẫn'),
         cv('system') ? navItem('/activity', 'scroll-text', 'Nhật ký') : '',
-        can('manage_roles') ? navItem('/permissions', 'shield-check', 'Phân quyền') : '',
+        // 'Vị trí & quyền mẫu' nay nằm trong trang Cài đặt (mục Quản lý người dùng) — bỏ khỏi sidebar.
         cv('system') ? navItem('/settings', 'settings', 'Cài đặt') : ''
       ]);
 

@@ -1044,7 +1044,8 @@ ASMS.Pages.Tasks = {
   },
 
   _renderProjectsSidebarList() {
-    const projects = ASMS.Store.getAll('projects');
+    // Pha 4: chỉ hiện dự án trong phạm vi được giao
+    const projects = (ASMS.Scope && ASMS.Scope.isScoped()) ? ASMS.Scope.visibleProjects() : ASMS.Store.getAll('projects');
     const roots    = projects.filter(p => !p.parentId);
     const getKids  = (pid) => projects.filter(p => p.parentId === pid);
 
@@ -1215,6 +1216,8 @@ ASMS.Pages.Tasks = {
     if (!user) return [];
 
     let tasks = ASMS.Store.getAll('tasks');
+    // Pha 4: giới hạn theo phạm vi dự án được giao (mode 'assigned' -> chỉ việc của mình)
+    if (ASMS.Scope && ASMS.Scope.isScoped()) tasks = tasks.filter(t => ASMS.Scope.canSeeTask(t));
     const now = new Date();
 
     // 1. Sidebar filter
@@ -2943,6 +2946,9 @@ ASMS.Pages.Tasks = {
       menu.appendChild(item('plus', 'Thêm dự án con', false, () => this._showAddProjectModal(projId)));
       menu.appendChild(item('pencil', 'Đổi tên dự án', false, () => this._showRenameProjectModal(projId)));
     }
+    if (ASMS.Auth.canDo('manage_users')) {
+      menu.appendChild(item('users', 'Thành viên dự án', false, () => this._showProjectMembersModal(projId)));
+    }
 
     if (canDelProj) {
       // Divider
@@ -2969,6 +2975,55 @@ ASMS.Pages.Tasks = {
       };
       document.addEventListener('mousedown', close);
     }, 50);
+  },
+
+  // PHA 4 — gán thành viên cho dự án (phía dự án). Cập nhật projectScope của user.
+  _showProjectMembersModal(projId) {
+    const proj = ASMS.Store.getById('projects', projId);
+    if (!proj) return;
+    const esc = (s) => ASMS.Utils.escapeHtml(s == null ? '' : String(s));
+    const users = ASMS.Store.getAll('users').filter(u => !ASMS.Permissions.rolesOf(u).includes('admin'));
+    const rows = users.length === 0
+      ? '<div style="color:var(--color-text-tertiary);font-size:0.82rem;padding:8px;">Chưa có nhân viên nào.</div>'
+      : users.map(u => {
+        const sc = (u.projectScope || []).find(s => s.projectId === projId);
+        const mode = sc ? sc.mode : 'full';
+        return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;">
+          <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:0.84rem;min-width:0;cursor:pointer;">
+            <input type="checkbox" class="pm-user" value="${u.id}" ${sc ? 'checked' : ''}>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.fullName)}${u.scoped ? '' : ' <span style="color:var(--color-text-tertiary);font-size:0.72rem;">(chưa bật giới hạn)</span>'}</span>
+          </label>
+          <select class="pm-mode form-select form-select--sm" data-user="${u.id}" style="max-width:155px;">
+            <option value="full" ${mode === 'full' ? 'selected' : ''}>Toàn bộ việc</option>
+            <option value="assigned" ${mode === 'assigned' ? 'selected' : ''}>Chỉ việc của mình</option>
+          </select>
+        </div>`;
+      }).join('');
+
+    const modal = ASMS.Utils.createModal({
+      title: `<i data-lucide="users" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;"></i>Thành viên dự án: ${esc(proj.name)}`,
+      width: '560px',
+      body: `
+        <div style="margin-bottom:10px;font-size:0.8rem;color:var(--color-text-secondary);">
+          Chọn nhân viên được tham gia dự án này. Chỉ ảnh hưởng tới người đã bật <b>"Giới hạn theo dự án"</b> (ở Cài đặt → Quản lý người dùng). "Chỉ việc của mình" = chỉ thấy công việc được giao cho họ trong dự án.
+        </div>
+        <div style="max-height:340px;overflow:auto;border:1px solid var(--color-border);border-radius:8px;padding:8px 12px;">${rows}</div>
+      `,
+      footer: `<button class="btn btn--secondary" data-modal-close>Hủy</button>
+               <button class="btn btn--primary" id="btn-pm-save"><i data-lucide="save" style="width:14px;height:14px;margin-right:5px;"></i>Lưu thành viên</button>`
+    });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
+    document.getElementById('btn-pm-save')?.addEventListener('click', () => {
+      const members = [...document.querySelectorAll('.pm-user:checked')].map(c => ({
+        userId: c.value,
+        mode: (document.querySelector(`.pm-mode[data-user="${c.value}"]`) || {}).value || 'full'
+      }));
+      const r = ASMS.Auth.setProjectMembers(projId, members);
+      if (r && r.error) { ASMS.Utils.showNotification(r.error, 'error'); return; }
+      ASMS.Utils.showNotification(`Đã cập nhật thành viên dự án (${r.changed} thay đổi).`, 'success');
+      modal.hide();
+    });
   },
 
   _showRenameProjectModal(projId) {
@@ -4350,7 +4405,8 @@ ASMS.Pages.Tasks = {
     const user = ASMS.Auth.getCurrentUser();
     const employees = ASMS.Store.getAll('employees');
     const customers = ASMS.Store.getAll('customers');
-    const projects = ASMS.Store.getAll('projects');
+    // Pha 4: chỉ cho chọn dự án trong phạm vi được giao
+    const projects = (ASMS.Scope && ASMS.Scope.isScoped()) ? ASMS.Scope.visibleProjects() : ASMS.Store.getAll('projects');
     const categories = ASMS.Store.getAll('categories');
 
     // Sibling subtasks query

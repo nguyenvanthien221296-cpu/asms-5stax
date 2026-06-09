@@ -226,6 +226,23 @@ ASMS.Pages.Settings = {
             </div>
           </div>
 
+          <!-- VỊ TRÍ & QUYỀN MẪU (Admin only) -->
+          ${ASMS.Auth.hasRole('admin') ? `
+          <div class="settings-section" id="settings-roles">
+            <div class="settings-section__header">
+              <div class="settings-section__icon" style="background:rgba(88,166,255,0.15);color:#58a6ff;">
+                <i data-lucide="shield-check" style="width:20px;height:20px;"></i>
+              </div>
+              <div>
+                <h3>Vị trí & quyền mẫu</h3>
+                <p style="color:var(--color-text-secondary);font-size:0.85rem;">Định nghĩa bộ quyền mẫu (vị trí) dùng lại. Gán & tinh chỉnh cho từng người ở mục Quản lý người dùng phía trên.</p>
+              </div>
+            </div>
+            <div class="settings-section__body">
+              <div id="roles-embed-wrap"></div>
+            </div>
+          </div>` : ''}
+
           <!-- CẤU HÌNH EMAILJS -->
           <div class="settings-section">
             <div class="settings-section__header">
@@ -270,6 +287,13 @@ ASMS.Pages.Settings = {
       this._initEmailJSSettings();
 
       document.getElementById('btn-create-user')?.addEventListener('click', () => this._showCreateUserModal());
+
+      // Nhúng "Vị trí & quyền mẫu" (trang roles) vào Cài đặt
+      const rolesWrap = document.getElementById('roles-embed-wrap');
+      if (rolesWrap && ASMS.Pages.Roles) {
+        rolesWrap.innerHTML = ASMS.Pages.Roles.renderEmbed();
+        ASMS.Pages.Roles.init();
+      }
     }
 
     // Theme toggle
@@ -733,7 +757,7 @@ ASMS.Pages.Settings = {
             <input type="text" id="eu-bankname" class="form-input" placeholder="Vietcombank, BIDV, …" value="${ASMS.Utils.escapeHtml(user.bankName||'')}">
           </div>
           <div style="grid-column:1/-1;border-top:1px solid var(--color-border);padding-top:14px;">
-            <label class="form-label" style="margin-bottom:6px;">Vai trò <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(có thể chọn nhiều — quyền = hợp của các vai trò)</span></label>
+            <label class="form-label" style="margin-bottom:6px;">Vị trí <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(bộ quyền mẫu — chọn nhiều thì lấy hợp các vị trí)</span></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               ${ASMS.Store.getAll('roleDefinitions').map(rd => {
                 const r = rd.id;
@@ -743,6 +767,47 @@ ASMS.Pages.Settings = {
                 </label>`;
               }).join('')}
             </div>
+          </div>
+          <div style="grid-column:1/-1;border-top:1px solid var(--color-border);padding-top:14px;">
+            <label class="form-label" style="margin-bottom:6px;">Quyền truy cập của nhân viên <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(mặc định theo vị trí; mở ra tinh chỉnh thêm/bớt nếu cần)</span></label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="badge ${user.customPermissions ? 'badge--warning' : 'badge--secondary'}" style="font-size:0.72rem;">
+                ${user.customPermissions ? '⚙️ Đã tinh chỉnh riêng' : 'Theo vị trí'}
+              </span>
+              ${ASMS.Permissions.rolesOf(user).includes('admin')
+                ? '<span style="font-size:0.78rem;color:var(--color-text-tertiary);">Quản trị viên luôn toàn quyền</span>'
+                : `<button type="button" class="btn btn--secondary btn--sm" id="eu-perm-btn"><i data-lucide="sliders-horizontal" style="width:13px;height:13px;margin-right:4px;"></i>Xem & tinh chỉnh quyền…</button>
+                   ${user.customPermissions ? `<button type="button" class="btn btn--secondary btn--sm" id="eu-perm-clear">Về mặc định theo vị trí</button>` : ''}`}
+            </div>
+          </div>
+          <div style="grid-column:1/-1;border-top:1px solid var(--color-border);padding-top:14px;">
+            <label class="form-label" style="margin-bottom:6px;">Phạm vi dự án <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(giới hạn nhân viên chỉ thấy khách hàng & công việc của dự án được giao)</span></label>
+            ${ASMS.Permissions.rolesOf(user).includes('admin')
+              ? '<div style="font-size:0.78rem;color:var(--color-text-tertiary);">Quản trị viên luôn thấy toàn bộ dự án.</div>'
+              : `<label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;margin-bottom:8px;">
+                  <input type="checkbox" id="eu-scoped" ${user.scoped ? 'checked' : ''}> Giới hạn theo dự án được giao <span style="color:var(--color-text-tertiary);">(tắt = thấy tất cả)</span>
+                </label>
+                <div id="eu-scope-list" style="display:${user.scoped ? 'block' : 'none'};max-height:220px;overflow:auto;border:1px solid var(--color-border);border-radius:8px;padding:8px 12px;">
+                  ${(() => {
+                    const projects = ASMS.Store.getAll('projects');
+                    if (!projects.length) return '<div style="color:var(--color-text-tertiary);font-size:0.8rem;">Chưa có dự án nào.</div>';
+                    return projects.map(p => {
+                      const sc = (user.projectScope || []).find(s => s.projectId === p.id);
+                      const mode = sc ? sc.mode : 'full';
+                      const cust = p.customerId ? ASMS.Store.getById('customers', p.customerId) : null;
+                      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">
+                        <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:0.82rem;min-width:0;cursor:pointer;">
+                          <input type="checkbox" class="eu-proj" value="${p.id}" ${sc ? 'checked' : ''}>
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ASMS.Utils.escapeHtml(p.name)}${cust ? ` <span style="color:var(--color-text-tertiary)">· ${ASMS.Utils.escapeHtml(cust.shortName || cust.companyName)}</span>` : ''}</span>
+                        </label>
+                        <select class="eu-proj-mode form-select form-select--sm" data-proj="${p.id}" style="max-width:155px;">
+                          <option value="full" ${mode === 'full' ? 'selected' : ''}>Toàn bộ việc</option>
+                          <option value="assigned" ${mode === 'assigned' ? 'selected' : ''}>Chỉ việc của mình</option>
+                        </select>
+                      </div>`;
+                    }).join('');
+                  })()}
+                </div>`}
           </div>
         </div>
       `,
@@ -770,7 +835,88 @@ ASMS.Pages.Settings = {
         const rr = ASMS.Auth.setUserRoles(userId, roleIds);
         if (rr && rr.error) { ASMS.Utils.showNotification(rr.error, 'error'); return; }
       }
+      // Pha 4: lưu phạm vi dự án (bỏ qua nếu là admin — không có ô)
+      const scopedEl = document.getElementById('eu-scoped');
+      if (scopedEl) {
+        const projectScope = [...document.querySelectorAll('.eu-proj:checked')].map(c => ({
+          projectId: c.value,
+          mode: (document.querySelector(`.eu-proj-mode[data-proj="${c.value}"]`) || {}).value || 'full'
+        }));
+        ASMS.Auth.setUserScope(userId, scopedEl.checked, projectScope);
+      }
       ASMS.Utils.showNotification('Đã cập nhật thông tin người dùng.', 'success');
+      modal.hide();
+      this._renderUsersTable();
+    });
+
+    // Pha 4: bật/tắt danh sách dự án theo công tắc giới hạn
+    document.getElementById('eu-scoped')?.addEventListener('change', (e) => {
+      const list = document.getElementById('eu-scope-list');
+      if (list) list.style.display = e.target.checked ? 'block' : 'none';
+    });
+
+    // Tầng 2: phân quyền riêng cho nhân viên này
+    document.getElementById('eu-perm-btn')?.addEventListener('click', () => this._showUserPermModal(userId));
+    document.getElementById('eu-perm-clear')?.addEventListener('click', async () => {
+      const ok = await ASMS.Utils.showConfirm('Bỏ quyền riêng?', 'Nhân viên sẽ quay về quyền theo vị trí (vai trò). Có hiệu lực sau khi họ đăng nhập lại.');
+      if (!ok) return;
+      const r = ASMS.Auth.clearUserPermissions(userId);
+      if (r && r.error) { ASMS.Utils.showNotification(r.error, 'error'); return; }
+      ASMS.Utils.showNotification('Đã bỏ quyền riêng — quay về theo vị trí.', 'success');
+      modal.hide();
+      this._renderUsersTable();
+    });
+  },
+
+  // Modal ma trận quyền RIÊNG cho 1 nhân viên (ghi đè vị trí)
+  _showUserPermModal(userId) {
+    const user = ASMS.Store.getById('users', userId);
+    if (!user) return;
+    if (ASMS.Permissions.rolesOf(user).includes('admin')) {
+      ASMS.Utils.showNotification('Quản trị viên luôn toàn quyền, không cần phân quyền riêng.', 'info');
+      return;
+    }
+    // Điền sẵn: quyền riêng nếu đã có, ngược lại lấy baseline theo vị trí
+    const grants   = (user.customPermissions && user.grants)   ? user.grants   : ASMS.Permissions.baselineGrantsForUser(user);
+    const sections = (user.customPermissions && user.sections) ? user.sections : ASMS.Permissions.baselineSectionsForUser(user);
+    const matrixHtml = ASMS.PermMatrix.bodyHtml(grants, sections, { lock: false, title: 'Quyền của nhân viên' });
+    const roleDefs = ASMS.Store.getAll('roleDefinitions').filter(r => r.id !== 'admin');
+
+    const modal = ASMS.Utils.createModal({
+      title: `<i data-lucide="sliders-horizontal" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;"></i>Quyền của nhân viên: ${ASMS.Utils.escapeHtml(user.fullName || '')}`,
+      width: '920px',
+      body: `
+        <div style="margin-bottom:12px;padding:10px 14px;background:var(--color-bg-tertiary);border:1px solid var(--color-border);border-radius:8px;font-size:0.8rem;color:var(--color-text-secondary);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span><i data-lucide="copy" style="width:14px;height:14px;vertical-align:middle;"></i> Áp dụng mẫu vị trí:</span>
+          <select id="uperm-template" class="form-select form-select--sm" style="max-width:240px;">
+            <option value="">— Chọn vị trí để lấy bộ quyền mẫu —</option>
+            ${roleDefs.map(r => `<option value="${r.id}">${ASMS.Utils.escapeHtml(r.name)}</option>`).join('')}
+          </select>
+          <span style="color:var(--color-text-tertiary);">rồi tinh chỉnh thêm/bớt bên dưới. Lưu = quyền của riêng nhân viên này. Hiệu lực sau khi họ đăng nhập lại.</span>
+        </div>
+        ${matrixHtml}
+      `,
+      footer: `
+        <button class="btn btn--secondary" data-modal-close>Hủy</button>
+        <button class="btn btn--primary" id="btn-uperm-save"><i data-lucide="save" style="width:14px;height:14px;margin-right:5px;"></i> Lưu quyền riêng</button>
+      `
+    });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
+    ASMS.PermMatrix.wireToggles(document);
+
+    // Áp dụng mẫu vị trí: điền ma trận theo bộ quyền của vị trí được chọn
+    document.getElementById('uperm-template')?.addEventListener('change', (e) => {
+      const rd = ASMS.Store.getById('roleDefinitions', e.target.value);
+      if (!rd) return;
+      ASMS.PermMatrix.fill(ASMS.Permissions.grantsOfRole(rd), ASMS.Permissions.sectionsOfRole(rd), document);
+    });
+
+    document.getElementById('btn-uperm-save').addEventListener('click', () => {
+      const collected = ASMS.PermMatrix.collect(document);
+      const r = ASMS.Auth.setUserPermissions(userId, collected.grants, collected.sections);
+      if (r && r.error) { ASMS.Utils.showNotification(r.error, 'error'); return; }
+      ASMS.Utils.showNotification('Đã lưu quyền riêng cho nhân viên.', 'success');
       modal.hide();
       this._renderUsersTable();
     });

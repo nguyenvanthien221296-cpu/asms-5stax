@@ -25,12 +25,14 @@ ASMS.Pages.Roles = (() => {
   function _esc(s) { return ASMS.Utils.escapeHtml(s == null ? '' : String(s)); }
 
   // ─── RENDER ──────────────────────────────────────────────────────
-  function render() {
+  // Phần thân (toolbar + bảng + ghi chú) — dùng cho cả trang riêng lẫn nhúng vào Cài đặt.
+  function _bodyHtml() {
     const roles = ASMS.Store.getAll('roleDefinitions');
     const modules = P().MODULES;
 
     const rows = roles.map(r => {
-      const granted = modules.filter(m => r.permissions && r.permissions[m.id] && r.permissions[m.id].view)
+      const eff = P().deriveLegacyFromGrants(P().grantsOfRole(r));
+      const granted = modules.filter(m => eff.permissions[m.id] && eff.permissions[m.id].view)
         .map(m => m.name);
       const users = _usageCount(r.id);
       const badge = r.isSystem
@@ -49,26 +51,21 @@ ASMS.Pages.Roles = (() => {
           <td style="font-size:0.78rem;color:var(--color-text-secondary);">${granted.length ? granted.join(', ') : '<span style="color:var(--color-text-tertiary)">— không có —</span>'}</td>
           <td style="text-align:right;white-space:nowrap;">
             <button class="btn btn--sm btn--secondary btn-edit-role" data-id="${r.id}" title="Sửa quyền"><i data-lucide="edit-2" style="width:14px;height:14px;"></i></button>
-            ${canDelete ? `<button class="btn btn--sm btn--danger btn-delete-role" data-id="${r.id}" title="Xóa vai trò" style="margin-left:4px;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>` : ''}
+            ${canDelete ? `<button class="btn btn--sm btn--danger btn-delete-role" data-id="${r.id}" title="Xóa vị trí" style="margin-left:4px;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>` : ''}
           </td>
         </tr>`;
     }).join('');
 
     return `
-      <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
-        <div>
-          <h1 class="page-title"><i data-lucide="shield-check" style="width:22px;height:22px;vertical-align:middle;margin-right:6px;"></i>Phân quyền</h1>
-          <p class="page-subtitle">Tạo vai trò và phân quyền truy cập theo từng phân hệ. Quyền có hiệu lực cho cả giao diện và cơ sở dữ liệu.</p>
-        </div>
-        <button class="btn btn--primary" id="btn-create-role"><i data-lucide="plus" style="width:16px;height:16px;margin-right:5px;"></i>Tạo vai trò mới</button>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+        <button class="btn btn--primary btn--sm" id="btn-create-role"><i data-lucide="plus" style="width:15px;height:15px;margin-right:5px;"></i>Tạo vị trí mới</button>
       </div>
-
       <div class="card" style="padding:0;overflow:hidden;">
         <div class="table-container">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Vai trò</th>
+                <th>Vị trí</th>
                 <th>Loại</th>
                 <th style="text-align:center;">Người dùng</th>
                 <th>Xem được phân hệ</th>
@@ -79,14 +76,27 @@ ASMS.Pages.Roles = (() => {
           </table>
         </div>
       </div>
-
       <div style="margin-top:14px;font-size:0.8rem;color:var(--color-text-tertiary);line-height:1.7;">
         <i data-lucide="info" style="width:14px;height:14px;vertical-align:middle;"></i>
-        Vai trò <b>Quản trị viên (admin)</b> luôn toàn quyền, không thể chỉnh hay xóa. Vai trò <b>Hệ thống</b> không xóa được nhưng chỉnh được quyền.
+        Vị trí <b>Quản trị viên (admin)</b> luôn toàn quyền, không thể chỉnh hay xóa. Vị trí <b>Hệ thống</b> không xóa được nhưng chỉnh được quyền.
         Đổi quyền có hiệu lực với người dùng sau khi họ <b>đăng nhập lại</b>.
-      </div>
-    `;
+      </div>`;
   }
+
+  // Trang đứng riêng (route /permissions — giữ để URL trực tiếp vẫn chạy)
+  function render() {
+    return `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title"><i data-lucide="shield-check" style="width:22px;height:22px;vertical-align:middle;margin-right:6px;"></i>Vị trí & quyền mẫu</h1>
+          <p class="page-subtitle">Định nghĩa các <b>vị trí</b> (bộ quyền mẫu dùng lại). Gán vị trí cho nhân viên ở <b>Cài đặt → Quản lý người dùng</b>, rồi tinh chỉnh quyền cho từng người ngay tại đó.</p>
+        </div>
+      </div>
+      ${_bodyHtml()}`;
+  }
+
+  // Bản NHÚNG vào trang Cài đặt (không có page-header riêng)
+  function renderEmbed() { return _bodyHtml(); }
 
   function init() {
     document.getElementById('btn-create-role')?.addEventListener('click', () => _showRoleModal(null));
@@ -97,47 +107,37 @@ ASMS.Pages.Roles = (() => {
     if (window.lucide) lucide.createIcons();
   }
 
+  // Vẽ lại: ưu tiên container nhúng trong Cài đặt, nếu không thì trang riêng.
   function _refresh() {
+    const embed = document.getElementById('roles-embed-wrap');
+    if (embed) { embed.innerHTML = renderEmbed(); init(); return; }
     const el = document.getElementById('app-content');
     if (el) { el.innerHTML = render(); init(); }
   }
+
+  // Ma trận quyền (object × thao tác) render bằng module dùng chung ASMS.PermMatrix.
 
   // ─── MODAL TẠO/SỬA ───────────────────────────────────────────────
   function _showRoleModal(roleId) {
     const isNew = !roleId;
     const role = isNew
-      ? { name: '', description: '', permissions: {}, actions: [], isSystem: false }
+      ? { name: '', description: '', grants: {}, sections: {}, isSystem: false }
       : ASMS.Store.getById('roleDefinitions', roleId);
     if (!role) return;
 
     const isAdminRole = role.id === 'admin';
     const lock = isAdminRole ? 'disabled' : '';
-    const modules = P().MODULES;
-    const actions = P().ACTIONS;
+    // grants/sections hiệu lực hiện tại (suy ra nếu vai trò cũ chưa migrate)
+    const grants   = isNew ? {} : P().grantsOfRole(role);
+    const sections = isNew ? {} : P().sectionsOfRole(role);
 
-    const matrixRows = modules.map(m => {
-      const pv = role.permissions && role.permissions[m.id] ? role.permissions[m.id].view : false;
-      const pe = role.permissions && role.permissions[m.id] ? role.permissions[m.id].edit : false;
-      const v = isAdminRole ? true : pv;
-      const e = isAdminRole ? true : pe;
-      return `
-        <tr>
-          <td style="padding:8px 6px;">${_esc(m.name)}</td>
-          <td style="text-align:center;"><input type="checkbox" class="perm-view" data-module="${m.id}" ${v ? 'checked' : ''} ${lock}></td>
-          <td style="text-align:center;"><input type="checkbox" class="perm-edit" data-module="${m.id}" ${e ? 'checked' : ''} ${lock}></td>
-        </tr>`;
-    }).join('');
-
-    const actionRows = actions.map(a => {
-      const checked = isAdminRole || (role.actions && role.actions.includes(a.id));
-      return `<label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:0.85rem;">
-        <input type="checkbox" class="perm-action" data-action="${a.id}" ${checked ? 'checked' : ''} ${lock}> ${_esc(a.name)}
-      </label>`;
-    }).join('');
+    const matrixHtml = ASMS.PermMatrix.bodyHtml(grants, sections, {
+      lock: isAdminRole, title: 'Quyền hạn của vai trò'
+    });
 
     const modal = ASMS.Utils.createModal({
       title: `<i data-lucide="shield-check" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;"></i>${isNew ? 'Tạo vai trò mới' : 'Sửa vai trò: ' + _esc(role.name)}`,
-      width: '640px',
+      width: '920px',
       body: `
         ${isAdminRole ? `<div style="margin-bottom:14px;padding:10px 14px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:8px;font-size:0.8rem;color:var(--color-warning);">Vai trò Quản trị viên luôn toàn quyền — chỉ xem, không chỉnh.</div>` : ''}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
@@ -151,22 +151,7 @@ ASMS.Pages.Roles = (() => {
           </div>
         </div>
 
-        <div style="margin-top:18px;">
-          <div style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Quyền theo phân hệ <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(Xem / Sửa — áp dụng cả ở cơ sở dữ liệu)</span></div>
-          <div class="table-container" style="border:1px solid var(--color-border);border-radius:8px;">
-            <table class="data-table" style="margin:0;">
-              <thead><tr><th style="padding:8px 6px;">Phân hệ</th><th style="text-align:center;width:90px;">Xem</th><th style="text-align:center;width:90px;">Sửa</th></tr></thead>
-              <tbody>${matrixRows}</tbody>
-            </table>
-          </div>
-        </div>
-
-        <div style="margin-top:18px;">
-          <div style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Quyền chi tiết <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(áp dụng ở giao diện)</span></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px;padding:8px 12px;border:1px solid var(--color-border);border-radius:8px;">
-            ${actionRows}
-          </div>
-        </div>
+        <div style="margin-top:16px;">${matrixHtml}</div>
 
         <div id="role-modal-error" style="display:none;margin-top:14px;padding:10px 14px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.8rem;color:var(--color-danger);"></div>
       `,
@@ -180,6 +165,7 @@ ASMS.Pages.Roles = (() => {
     if (window.lucide) lucide.createIcons();
 
     if (!isAdminRole) {
+      ASMS.PermMatrix.wireToggles(document);
       document.getElementById('btn-role-save').addEventListener('click', () => _saveRole(isNew, roleId, modal));
     }
   }
@@ -192,23 +178,16 @@ ASMS.Pages.Roles = (() => {
     const description = document.getElementById('role-desc').value.trim();
     if (!name) { showErr('Vui lòng nhập tên vai trò.'); return; }
 
-    const permissions = {};
-    P().MODULE_IDS.forEach(id => {
-      const v = document.querySelector(`.perm-view[data-module="${id}"]`);
-      const e = document.querySelector(`.perm-edit[data-module="${id}"]`);
-      permissions[id] = { view: !!(v && v.checked), edit: !!(e && e.checked) };
-      // Sửa được thì mặc nhiên xem được
-      if (permissions[id].edit) permissions[id].view = true;
-    });
-    const actions = [...document.querySelectorAll('.perm-action:checked')].map(c => c.dataset.action);
+    // Đọc ma trận quyền (object × thao tác) + hạng mục dữ liệu KH
+    const { grants, sections } = ASMS.PermMatrix.collect(document);
 
     if (isNew) {
       const id = _uniqueId(_slugify(name));
-      ASMS.Store.add('roleDefinitions', { id, name, description, isSystem: false, permissions, actions });
+      ASMS.Store.add('roleDefinitions', { id, name, description, isSystem: false, grants, sections, _grantsMigrated: true });
       ASMS.ActivityLog && ASMS.ActivityLog.log('Tạo vai trò', 'system', `Tạo vai trò "${name}" (${id})`);
       ASMS.Utils.showNotification(`Đã tạo vai trò "${name}".`, 'success');
     } else {
-      ASMS.Store.update('roleDefinitions', roleId, { name, description, permissions, actions });
+      ASMS.Store.update('roleDefinitions', roleId, { name, description, grants, sections, _grantsMigrated: true });
       ASMS.ActivityLog && ASMS.ActivityLog.log('Sửa vai trò', 'system', `Cập nhật quyền vai trò "${name}" (${roleId})`);
       ASMS.Utils.showNotification(`Đã cập nhật vai trò "${name}".`, 'success');
     }
@@ -237,5 +216,5 @@ ASMS.Pages.Roles = (() => {
     _refresh();
   }
 
-  return { render, init };
+  return { render, renderEmbed, init };
 })();

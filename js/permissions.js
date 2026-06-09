@@ -1,16 +1,17 @@
 /* ========================================
-   5S Tax / ASMS — Permission model (RBAC)
-   Định nghĩa PHÂN HỆ (modules), danh mục quyền tinh (actions),
-   và bộ vai trò mặc định. Dùng chung cho UI gating + seed + (Phase 4) rules.
+   5S Tax / ASMS — Permission model (RBAC, MISA-style)
+   ----------------------------------------
+   Mô hình MỚI: ma trận ĐỐI TƯỢNG (object/bảng dữ liệu) × THAO TÁC
+   (use/add/edit/delete/export/approve/config). Đây là NGUỒN SỰ THẬT.
+   Mô hình CŨ {permissions:{module:{view,edit}}, actions[]} được SUY RA
+   (derive) từ ma trận để TƯƠNG THÍCH NGƯỢC — toàn bộ canView/canEdit/canDo
+   và Firestore Rules tiếp tục chạy không cần sửa.
    ======================================== */
 window.ASMS = window.ASMS || {};
 
 ASMS.Permissions = (() => {
 
-  // ─── PHÂN HỆ: gom collection theo nghiệp vụ ──────────────────────
-  // `collections` dùng để (Phase 4) Security Rules biết collection thuộc phân hệ nào.
-  // Lưu ý: activityLogs & notifications KHÔNG gắn phân hệ (mọi user đăng nhập đều
-  // ghi được — hệ thống tự ghi log chéo); chỉ giới hạn quyền XEM trang ở UI.
+  // ─── PHÂN HỆ (giữ nguyên — dùng cho rules + derive view/edit) ─────
   const MODULES = [
     { id: 'operations', name: 'Công việc & Dự án', icon: 'check-square',
       collections: ['tasks', 'sections', 'projects', 'projectTemplates'] },
@@ -25,132 +26,321 @@ ASMS.Permissions = (() => {
     { id: 'system',     name: 'Hệ thống',           icon: 'settings',
       collections: ['users', 'roles', 'roleDefinitions'] }
   ];
-
   const MODULE_IDS = MODULES.map(m => m.id);
 
-  // ─── QUYỀN TINH (chỉ enforce ở UI, không ở DB) ───────────────────
-  const ACTIONS = [
-    { id: 'approve_task',      name: 'Duyệt công việc',            module: 'operations' },
-    { id: 'delete_task',       name: 'Xóa công việc',              module: 'operations' },
-    { id: 'delete_project',    name: 'Xóa dự án',                  module: 'operations' },
-    { id: 'export_data',       name: 'Xuất Excel / báo cáo',       module: null },
-    { id: 'edit_salary_config',name: 'Cấu hình lương & phúc lợi',  module: 'payroll' },
-    { id: 'manage_users',      name: 'Quản lý người dùng',         module: 'system' },
-    { id: 'manage_roles',      name: 'Quản lý vai trò & phân quyền',module: 'system' }
+  // ─── THAO TÁC (cột của ma trận, kiểu MISA) ───────────────────────
+  const OPERATIONS = [
+    { id: 'use',     name: 'Xem' },
+    { id: 'add',     name: 'Thêm' },
+    { id: 'edit',    name: 'Sửa' },
+    { id: 'delete',  name: 'Xóa' },
+    { id: 'export',  name: 'Xuất Excel' },
+    { id: 'approve', name: 'Duyệt' },
+    { id: 'config',  name: 'Cấu hình' }
+  ];
+  const OPERATION_IDS = OPERATIONS.map(o => o.id);
+
+  // ─── NHÓM (khối gập trong trang phân quyền) ──────────────────────
+  const GROUPS = [
+    { id: 'management',   name: 'Quản lý nghiệp vụ',          icon: 'briefcase' },
+    { id: 'tax',          name: 'Thuế',                        icon: 'receipt' },
+    { id: 'hr',           name: 'Nhân sự & Lương',             icon: 'wallet' },
+    { id: 'finance',      name: 'Tài chính',                   icon: 'dollar-sign' },
+    { id: 'system',       name: 'Hệ thống',                    icon: 'settings' },
+    { id: 'customerdata', name: 'Dữ liệu khách hàng (chi tiết)', icon: 'lock' }
   ];
 
-  // Tạo map phân hệ {view, edit} cho mọi module
-  function _allModules(view, edit) {
-    const p = {};
-    MODULE_IDS.forEach(id => { p[id] = { view: !!view, edit: !!edit }; });
-    return p;
-  }
-  // Tạo map từ danh sách view/edit riêng
-  function _perm(map) {
-    const p = _allModules(false, false);
-    Object.keys(map).forEach(id => { if (p[id]) p[id] = { view: !!map[id].view, edit: !!map[id].edit }; });
-    return p;
+  // ─── ĐỐI TƯỢNG (hàng của ma trận = từng bảng dữ liệu) ────────────
+  // module: phân hệ chứa đối tượng (để derive view/edit + rules).
+  // ops: các thao tác đối tượng hỗ trợ (cột nào hiện checkbox).
+  const OBJECTS = [
+    // Quản lý nghiệp vụ
+    { id: 'customers',        name: 'Khách hàng',            group: 'management', module: 'customers',  ops: ['use','add','edit','delete','export'] },
+    { id: 'risks',            name: 'Rủi ro khách hàng',     group: 'management', module: 'customers',  ops: ['use','add','edit','delete','export'] },
+    { id: 'tasks',            name: 'Công việc',             group: 'management', module: 'operations', ops: ['use','add','edit','delete','export','approve'] },
+    { id: 'sections',         name: 'Nhóm / phân đoạn việc', group: 'management', module: 'operations', ops: ['use','add','edit','delete'] },
+    { id: 'projects',         name: 'Dự án',                 group: 'management', module: 'operations', ops: ['use','add','edit','delete','export'] },
+    { id: 'projectTemplates', name: 'Dự án mẫu',             group: 'management', module: 'operations', ops: ['use','add','edit','delete'] },
+    // Thuế
+    { id: 'taxObligationTypes',   name: 'Loại nghĩa vụ thuế',     group: 'tax', module: 'tax', ops: ['use','add','edit','delete','config'] },
+    { id: 'taxObligationConfigs', name: 'Cấu hình nghĩa vụ thuế', group: 'tax', module: 'tax', ops: ['use','add','edit','delete','config'] },
+    { id: 'taxFilings',           name: 'Hồ sơ nộp thuế',         group: 'tax', module: 'tax', ops: ['use','add','edit','delete','export'] },
+    // Nhân sự & Lương
+    { id: 'employees',             name: 'Nhân viên',          group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','export'] },
+    { id: 'salaryComponents',      name: 'Thành phần lương',   group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','config'] },
+    { id: 'benefits',              name: 'Phúc lợi',           group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','config'] },
+    { id: 'employeeSalaryDetails', name: 'Lương nhân viên',    group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','export'] },
+    { id: 'employeeBenefits',      name: 'Phúc lợi nhân viên', group: 'hr', module: 'payroll', ops: ['use','add','edit','delete'] },
+    { id: 'payrollRecords',        name: 'Bảng lương',         group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','export'] },
+    { id: 'timesheets',            name: 'Chấm công',          group: 'hr', module: 'payroll', ops: ['use','add','edit','delete','export'] },
+    // Tài chính
+    { id: 'invoices',               name: 'Hóa đơn',              group: 'finance', module: 'finance', ops: ['use','add','edit','delete','export'] },
+    { id: 'expenses',               name: 'Chi phí',              group: 'finance', module: 'finance', ops: ['use','add','edit','delete','export'] },
+    { id: 'payments',               name: 'Thanh toán / Công nợ', group: 'finance', module: 'finance', ops: ['use','add','edit','delete','export'] },
+    { id: 'categories',             name: 'Danh mục tài chính',   group: 'finance', module: 'finance', ops: ['use','add','edit','delete','config'] },
+    { id: 'revenuePlans',           name: 'Ngân sách doanh thu',  group: 'finance', module: 'finance', ops: ['use','add','edit','delete','export'] },
+    { id: 'projectCostAllocations', name: 'Phân bổ chi phí dự án',group: 'finance', module: 'finance', ops: ['use','add','edit','delete','config'] },
+    // Hệ thống
+    { id: 'users',           name: 'Người dùng',          group: 'system', module: 'system', ops: ['use','add','edit','delete'] },
+    { id: 'roleDefinitions', name: 'Vai trò & phân quyền',group: 'system', module: 'system', ops: ['use','add','edit','delete'] },
+    { id: 'activityLogs',    name: 'Nhật ký hệ thống',    group: 'system', module: 'system', ops: ['use','export'] },
+    { id: 'settings',        name: 'Cài đặt hệ thống',    group: 'system', module: 'system', ops: ['use','edit','config'] }
+  ];
+  const OBJECT_IDS = OBJECTS.map(o => o.id);
+  const OBJECT_BY_ID = OBJECTS.reduce((m, o) => { m[o.id] = o; return m; }, {});
+  function objectsOfGroup(groupId) { return OBJECTS.filter(o => o.group === groupId); }
+  function objectDef(id) { return OBJECT_BY_ID[id] || null; }
+  function opSupported(objectId, op) {
+    const o = OBJECT_BY_ID[objectId];
+    return !!(o && o.ops.includes(op));
   }
 
-  // ─── VAI TRÒ MẶC ĐỊNH ────────────────────────────────────────────
-  // isSystem:true = vai trò lõi, KHÔNG xóa được. 'admin' luôn là super-admin.
+  // ─── HẠNG MỤC DỮ LIỆU KHÁCH HÀNG (field-level, sensitive) ────────
+  // sensitive:true -> ẩn mặc định, phải cấp tường minh mới hiện.
+  // id KHÔNG chứa dấu chấm (an toàn làm khóa map trong Firestore roles/{uid}).
+  const SECTIONS = [
+    { id: 'customers_fees',       module: 'customers', sensitive: true, name: 'Mức phí & hợp đồng' },
+    { id: 'customers_financials', module: 'customers', sensitive: true, name: 'Số liệu tài chính KH (DT/CP/lợi nhuận)' },
+    { id: 'customers_contacts',   module: 'customers', sensitive: true, name: 'Thông tin liên hệ' }
+  ];
+  const SECTION_IDS = SECTIONS.map(s => s.id);
+  function sectionsOfModule(moduleId) { return SECTIONS.filter(s => s.module === moduleId); }
+  function sectionDef(id) { return SECTIONS.find(s => s.id === id) || null; }
+
+  // ─── HELPER tạo grants nhanh ─────────────────────────────────────
+  // Cấp full mọi thao tác cho mọi đối tượng (dùng cho admin).
+  function _grantAll() {
+    const g = {};
+    OBJECTS.forEach(o => { g[o.id] = {}; o.ops.forEach(op => { g[o.id][op] = true; }); });
+    return g;
+  }
+  // Cấp full thao tác cho các đối tượng thuộc 1 tập module (view/edit đồng loạt).
+  function _grantModules(moduleIds, { readonly = false } = {}) {
+    const set = new Set(moduleIds);
+    const g = {};
+    OBJECTS.forEach(o => {
+      if (!set.has(o.module)) return;
+      g[o.id] = {};
+      o.ops.forEach(op => {
+        if (readonly) g[o.id][op] = (op === 'use' || op === 'export');
+        else g[o.id][op] = true;
+      });
+    });
+    return g;
+  }
+
+  // ─── VAI TRÒ MẶC ĐỊNH (định nghĩa bằng grants — nguồn sự thật) ────
   function buildDefaultRoleDefinitions() {
     return [
       {
         id: 'admin', name: 'Quản trị viên', description: 'Toàn quyền hệ thống (super-admin)',
-        isSystem: true,
-        permissions: _allModules(true, true),
-        actions: ACTIONS.map(a => a.id)
+        isSystem: true, grants: _grantAll(),
+        sections: { customers_fees: { view: true, edit: true }, customers_financials: { view: true, edit: true }, customers_contacts: { view: true, edit: true } }
       },
       {
         id: 'manager', name: 'Quản lý', description: 'Quản lý vận hành, tài chính, nhân sự',
         isSystem: true,
-        permissions: _perm({
-          operations: { view: true, edit: true }, customers: { view: true, edit: true },
-          finance: { view: true, edit: true }, payroll: { view: true, edit: true },
-          tax: { view: true, edit: true }, system: { view: false, edit: false }
-        }),
-        actions: ['approve_task', 'delete_task', 'delete_project', 'export_data']
+        grants: _grantModules(['operations', 'customers', 'finance', 'payroll', 'tax']),
+        sections: { customers_fees: { view: true, edit: true }, customers_financials: { view: true, edit: true }, customers_contacts: { view: true, edit: true } }
       },
       {
         id: 'staff', name: 'Nhân viên', description: 'Nhân viên nghiệp vụ',
         isSystem: true,
-        permissions: _perm({
-          operations: { view: true, edit: true }, customers: { view: true, edit: true },
-          tax: { view: true, edit: true }
-        }),
-        actions: ['delete_task', 'export_data']
+        grants: _grantModules(['operations', 'customers', 'tax']),
+        sections: { customers_fees: { view: false, edit: false }, customers_financials: { view: false, edit: false }, customers_contacts: { view: true, edit: false } }
       },
       {
         id: 'audit', name: 'Kiểm toán (Audit)', description: 'Xem toàn bộ phân hệ, không chỉnh sửa',
         isSystem: false,
-        permissions: _allModules(true, false),
-        actions: ['export_data']
+        grants: _grantModules(MODULE_IDS, { readonly: true }),
+        sections: { customers_fees: { view: true, edit: false }, customers_financials: { view: true, edit: false }, customers_contacts: { view: true, edit: false } }
       },
       {
         id: 'hanhchinh', name: 'Hành chính', description: 'Công việc, khách hàng, thuế',
         isSystem: false,
-        permissions: _perm({
-          operations: { view: true, edit: true }, customers: { view: true, edit: true },
-          tax: { view: true, edit: true }
-        }),
-        actions: ['delete_task', 'delete_project', 'export_data']
+        grants: _grantModules(['operations', 'customers', 'tax']),
+        sections: { customers_fees: { view: false, edit: false }, customers_financials: { view: false, edit: false }, customers_contacts: { view: true, edit: false } }
       }
     ];
   }
 
-  // Bộ quyền tinh mặc định của 1 vai trò chuẩn (null nếu là vai trò admin tự tạo)
-  function defaultActionsFor(roleId) {
+  function defaultSectionsFor(roleId) {
     const def = buildDefaultRoleDefinitions().find(r => r.id === roleId);
-    return def ? def.actions : null;
+    return def ? (def.sections || {}) : null;
+  }
+  function defaultGrantsFor(roleId) {
+    const def = buildDefaultRoleDefinitions().find(r => r.id === roleId);
+    return def ? (def.grants || {}) : null;
   }
 
-  // Phân hệ chứa 1 collection (cho rules/UI tra ngược)
   function moduleOfCollection(collection) {
     const m = MODULES.find(mod => mod.collections.includes(collection));
     return m ? m.id : null;
   }
 
-  // Danh sách vai trò của 1 user (hỗ trợ đa vai trò; fallback role đơn cũ)
   function rolesOf(user) {
     if (!user) return [];
     if (Array.isArray(user.roles) && user.roles.length) return user.roles;
     return user.role ? [user.role] : [];
   }
 
-  // Tính QUYỀN TỔNG HỢP (union) từ nhiều vai trò.
-  // Trả về { permissions:{module:{view,edit}}, actions:[...], isAdmin }.
-  function computeEffective(roleIds) {
-    const defs = ASMS.Store.getAll('roleDefinitions');
+  // ─── TƯƠNG THÍCH NGƯỢC: vai trò CŨ (chỉ có permissions/actions) ───
+  // Suy ra grants từ định nghĩa vai trò cũ để không khóa quyền trước khi
+  // migration kịp ghi `grants` vào Firestore.
+  function grantsFromLegacy(def) {
+    const perm = def.permissions || {};
+    const acts = def.actions || [];
+    const has = a => acts.includes(a);
+    const g = {};
+    OBJECTS.forEach(o => {
+      const p = perm[o.module] || { view: false, edit: false };
+      const og = {};
+      o.ops.forEach(op => {
+        switch (op) {
+          case 'use':    og.use = !!p.view; break;
+          case 'add':    og.add = !!p.edit; break;
+          case 'edit':   og.edit = !!p.edit; break;
+          case 'delete':
+            if (o.id === 'tasks')    og.delete = has('delete_task');
+            else if (o.id === 'projects') og.delete = has('delete_project');
+            else og.delete = !!p.edit;
+            break;
+          case 'export': og.export = has('export_data'); break;
+          case 'approve': og.approve = (o.id === 'tasks') ? has('approve_task') : !!p.edit; break;
+          case 'config':
+            if (o.id === 'salaryComponents' || o.id === 'benefits') og.config = has('edit_salary_config');
+            else og.config = !!p.edit;
+            break;
+        }
+      });
+      // Hệ thống: quyền tinh quản lý user / vai trò
+      if (o.id === 'users')           { ['add','edit','delete'].forEach(k => { og[k] = og[k] || has('manage_users'); }); }
+      if (o.id === 'roleDefinitions') { ['add','edit','delete'].forEach(k => { og[k] = og[k] || has('manage_roles'); }); }
+      g[o.id] = og;
+    });
+    return g;
+  }
+
+  // grants hiệu lực của 1 định nghĩa vai trò (ưu tiên grants mới, fallback cũ)
+  function grantsOfRole(def) {
+    if (def && def.grants && Object.keys(def.grants).length) return def.grants;
+    return grantsFromLegacy(def || {});
+  }
+
+  // sections hiệu lực của 1 vai trò: nền legacy (giữ hành vi cũ) + đè bằng giá trị
+  // ĐÃ LƯU theo từng khóa. Luôn trả đủ 3 nhóm để không bị thiếu khi vai trò mới
+  // chỉ lưu một phần (vd vai trò đã qua Pha 1 chỉ có customers_fees).
+  function sectionsOfRole(def) {
+    // Legacy: KH-liên hệ & tài chính kế thừa quyền xem KH (giữ hành vi cũ);
+    // mức phí theo mặc định vai trò chuẩn (nếu có), else ẩn.
+    const custView = !!(def && def.permissions && def.permissions.customers && def.permissions.customers.view);
+    const custEdit = !!(def && def.permissions && def.permissions.customers && def.permissions.customers.edit);
+    const base = (def && defaultSectionsFor(def.id)) || {};
+    const legacy = {
+      customers_contacts:   { view: custView, edit: custEdit },
+      customers_financials: { view: custView, edit: custEdit },
+      customers_fees:       base.customers_fees || { view: false, edit: false }
+    };
+    return Object.assign(legacy, (def && def.sections) || {});
+  }
+
+  // ─── SUY RA mô hình cũ (permissions{module}, actions[]) từ grants ─
+  function deriveLegacyFromGrants(grants) {
     const perms = {};
     MODULE_IDS.forEach(id => { perms[id] = { view: false, edit: false }; });
-    const actionSet = new Set();
+    OBJECTS.forEach(o => {
+      const g = grants[o.id]; if (!g) return;
+      if (g.use) perms[o.module].view = true;
+      if (g.add || g.edit || g.delete || g.config) { perms[o.module].edit = true; perms[o.module].view = perms[o.module].view || true; }
+    });
+    const G = id => grants[id] || {};
+    const actions = [];
+    if (G('tasks').approve)    actions.push('approve_task');
+    if (G('tasks').delete)     actions.push('delete_task');
+    if (G('projects').delete)  actions.push('delete_project');
+    if (OBJECTS.some(o => o.ops.includes('export') && G(o.id).export)) actions.push('export_data');
+    if (G('salaryComponents').config || G('benefits').config)          actions.push('edit_salary_config');
+    if (G('users').add || G('users').edit || G('users').delete)        actions.push('manage_users');
+    if (G('roleDefinitions').add || G('roleDefinitions').edit || G('roleDefinitions').delete) actions.push('manage_roles');
+    return { permissions: perms, actions };
+  }
+
+  // ─── QUYỀN TỔNG HỢP (union nhiều vai trò) ────────────────────────
+  // Trả về { grants, permissions, sections, actions, isAdmin }.
+  function computeEffective(roleIds) {
+    const defs = ASMS.Store.getAll('roleDefinitions');
+    const grants = {};
+    const sections = {};
+    SECTION_IDS.forEach(id => { sections[id] = { view: false, edit: false }; });
     let isAdmin = false;
 
     (roleIds || []).forEach(rid => {
       if (rid === 'admin') isAdmin = true;
       const def = defs.find(d => d.id === rid);
       if (!def) return;
-      MODULE_IDS.forEach(id => {
-        const p = def.permissions && def.permissions[id];
-        if (p) {
-          if (p.view) perms[id].view = true;
-          if (p.edit) { perms[id].edit = true; perms[id].view = true; }
+      const g = grantsOfRole(def);
+      OBJECTS.forEach(o => {
+        const og = g[o.id]; if (!og) return;
+        grants[o.id] = grants[o.id] || {};
+        o.ops.forEach(op => { if (og[op]) grants[o.id][op] = true; });
+      });
+      const sec = sectionsOfRole(def);
+      SECTION_IDS.forEach(id => {
+        const sp = sec[id];
+        if (sp) {
+          if (sp.view) sections[id].view = true;
+          if (sp.edit) { sections[id].edit = true; sections[id].view = true; }
         }
       });
-      (def.actions || []).forEach(a => actionSet.add(a));
     });
 
     if (isAdmin) {
-      MODULE_IDS.forEach(id => { perms[id] = { view: true, edit: true }; });
-      ACTIONS.forEach(a => actionSet.add(a.id));
+      Object.assign(grants, _grantAll());
+      SECTION_IDS.forEach(id => { sections[id] = { view: true, edit: true }; });
     }
-    return { permissions: perms, actions: [...actionSet], isAdmin };
+
+    const legacy = deriveLegacyFromGrants(grants);
+    return { grants, permissions: legacy.permissions, sections, actions: legacy.actions, isAdmin };
   }
 
+  // QUYỀN HIỆU LỰC CỦA 1 NGƯỜI DÙNG (Tầng 2 — quyền riêng GHI ĐÈ vị trí).
+  //  - Có vai trò 'admin'        -> super-admin (full), bỏ qua quyền riêng.
+  //  - user.customPermissions    -> dùng grants/sections RIÊNG của user (ghi đè hẳn vị trí).
+  //  - else                      -> theo hợp các vai trò (vị trí).
+  function computeEffectiveForUser(user) {
+    const roleIds = rolesOf(user);
+    if (roleIds.includes('admin')) return computeEffective(roleIds);
+    if (user && user.customPermissions && user.grants) {
+      const grants = {};
+      OBJECTS.forEach(o => {
+        const og = user.grants[o.id]; if (!og) return;
+        grants[o.id] = {};
+        o.ops.forEach(op => { if (og[op]) grants[o.id][op] = true; });
+      });
+      const sections = {};
+      SECTION_IDS.forEach(id => {
+        const sp = user.sections && user.sections[id];
+        sections[id] = { view: !!(sp && sp.view), edit: !!(sp && sp.edit) };
+        if (sections[id].edit) sections[id].view = true;
+      });
+      const legacy = deriveLegacyFromGrants(grants);
+      return { grants, permissions: legacy.permissions, sections, actions: legacy.actions, isAdmin: false };
+    }
+    return computeEffective(roleIds);
+  }
+
+  // grants nền (baseline) của 1 user theo vị trí — để điền sẵn khi mở ma trận riêng.
+  function baselineGrantsForUser(user) { return computeEffective(rolesOf(user)).grants; }
+  function baselineSectionsForUser(user) { return computeEffective(rolesOf(user)).sections; }
+
   return {
-    MODULES, MODULE_IDS, ACTIONS,
-    buildDefaultRoleDefinitions, defaultActionsFor,
-    moduleOfCollection, rolesOf, computeEffective
+    MODULES, MODULE_IDS,
+    OPERATIONS, OPERATION_IDS, GROUPS,
+    OBJECTS, OBJECT_IDS, objectsOfGroup, objectDef, opSupported,
+    SECTIONS, SECTION_IDS, sectionsOfModule, sectionDef,
+    buildDefaultRoleDefinitions, defaultSectionsFor, defaultGrantsFor,
+    grantsFromLegacy, grantsOfRole, sectionsOfRole, deriveLegacyFromGrants,
+    moduleOfCollection, rolesOf, computeEffective,
+    computeEffectiveForUser, baselineGrantsForUser, baselineSectionsForUser
   };
 })();
