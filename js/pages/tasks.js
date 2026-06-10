@@ -2632,6 +2632,12 @@ ASMS.Pages.Tasks = {
     const totalHours = tasks.reduce((sum, t) => sum + (t.actualHours || 0), 0);
     const overdueTasksCount = parentTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < new Date()).length;
 
+    // Chỉ số chất lượng toàn đội
+    const reworkedCount = completedTasks.filter(t => (t.reworkCount || 0) > 0).length;
+    const teamReworkRate = completedParentCount > 0 ? Math.round((reworkedCount / completedParentCount) * 100) : 0;
+    const scoredTasks = parentTasks.filter(t => t.approvalScore > 0);
+    const teamAvgScore = scoredTasks.length > 0 ? (scoredTasks.reduce((s, t) => s + t.approvalScore, 0) / scoredTasks.length) : null;
+
     return `
       <!-- Header -->
       <div class="page-header" style="padding: 15px 25px; border-bottom: 1px solid var(--color-border); background: var(--color-card-bg);">
@@ -2657,6 +2663,14 @@ ASMS.Pages.Tasks = {
           <div class="stat-card stat-card--danger">
             <div class="stat-card__value">${overdueTasksCount}</div>
             <div class="stat-card__label">Công việc quá hạn</div>
+          </div>
+          <div class="stat-card stat-card--warning">
+            <div class="stat-card__value">${teamReworkRate}%</div>
+            <div class="stat-card__label">Tỉ lệ việc bị trả lại</div>
+          </div>
+          <div class="stat-card stat-card--success">
+            <div class="stat-card__value">${teamAvgScore != null ? '★ ' + teamAvgScore.toFixed(1) : '—'}</div>
+            <div class="stat-card__label">Điểm duyệt TB (${scoredTasks.length} lượt)</div>
           </div>
           <div class="stat-card stat-card--secondary">
             <div class="stat-card__value">${totalHours}h</div>
@@ -2710,6 +2724,8 @@ ASMS.Pages.Tasks = {
                   <th style="padding:10px 15px; text-align:center;">Đang làm</th>
                   <th style="padding:10px 15px; text-align:center;">Trễ hạn</th>
                   <th style="padding:10px 15px; text-align:center;">Tỉ lệ đúng hạn (%)</th>
+                  <th style="padding:10px 15px; text-align:center;" title="Tỷ lệ công việc hoàn thành từng bị trả lại chỉnh sửa">Tỉ lệ trả lại (%)</th>
+                  <th style="padding:10px 15px; text-align:center;" title="Điểm chất lượng trung bình do người duyệt chấm (1-5 sao)">Điểm duyệt TB</th>
                   <th style="padding:10px 15px; text-align:center;">Tổng giờ thực tế</th>
                 </tr>
               </thead>
@@ -2730,6 +2746,15 @@ ASMS.Pages.Tasks = {
                   const empHours = tasks.filter(t => t.assigneeId === emp.id).reduce((s, t) => s + (t.actualHours || 0), 0);
                   const colorClass = otRate >= 80 ? 'color:var(--color-success)' : otRate >= 50 ? 'color:var(--color-warning)' : 'color:var(--color-danger)';
 
+                  // Tỷ lệ trả lại: task hoàn thành từng bị trả lại / tổng hoàn thành (thấp = tốt)
+                  const reworked = completed.filter(t => (t.reworkCount || 0) > 0).length;
+                  const reworkRate = completed.length > 0 ? Math.round((reworked / completed.length) * 100) : 0;
+                  const rwColor = reworkRate <= 10 ? 'var(--color-success)' : reworkRate <= 30 ? 'var(--color-warning)' : 'var(--color-danger)';
+                  // Điểm duyệt trung bình
+                  const scored = empTasks.filter(t => t.approvalScore > 0);
+                  const avgScore = scored.length > 0 ? (scored.reduce((s, t) => s + t.approvalScore, 0) / scored.length) : null;
+                  const scColor = avgScore == null ? 'var(--color-text-tertiary)' : avgScore >= 4 ? 'var(--color-success)' : avgScore >= 3 ? 'var(--color-warning)' : 'var(--color-danger)';
+
                   return `
                     <tr style="border-bottom:1px solid var(--color-border-light);">
                       <td style="padding:10px 15px;">
@@ -2743,6 +2768,8 @@ ASMS.Pages.Tasks = {
                       <td style="padding:10px 15px; text-align:center; color:var(--color-accent);">${inProgress.length}</td>
                       <td style="padding:10px 15px; text-align:center; color:var(--color-danger); font-weight:600;">${overdue.length}</td>
                       <td style="padding:10px 15px; text-align:center; font-weight:700; ${colorClass}">${otRate}%</td>
+                      <td style="padding:10px 15px; text-align:center; font-weight:700; color:${rwColor};">${completed.length > 0 ? reworkRate + '%' : '—'}${reworked > 0 ? `<div style="font-size:0.68rem;font-weight:400;color:var(--color-text-tertiary);">${reworked}/${completed.length} việc</div>` : ''}</td>
+                      <td style="padding:10px 15px; text-align:center; font-weight:700; color:${scColor};">${avgScore != null ? `★ ${avgScore.toFixed(1)}<div style="font-size:0.68rem;font-weight:400;color:var(--color-text-tertiary);">${scored.length} lượt</div>` : '—'}</td>
                       <td style="padding:10px 15px; text-align:center;">${empHours}h</td>
                     </tr>
                   `;
@@ -5178,17 +5205,9 @@ ASMS.Pages.Tasks = {
 
     if (btnApprove) {
       btnApprove.addEventListener('click', () => {
-        ASMS.Store.update('tasks', taskId, {
-          status: 'completed',
-          progress: 100,
-          completedDate: new Date().toISOString().split('T')[0]
-        });
-        
-        this._addTaskHistory(taskId, '✅ Phê duyệt hoàn thành công việc', `Công việc đã được duyệt và đánh dấu hoàn thành 100%`, 'approve');
-        ASMS.ActivityLog.log('Phê duyệt công việc', 'task', `Phê duyệt HOÀN THÀNH công việc "${task.title}"`, taskId);
-        ASMS.Utils.showNotification('Đã phê duyệt công việc hoàn thành thành công!', 'success');
+        // Đóng panel rồi mở luồng duyệt trung tâm (bắt nhập giờ nếu thiếu + chấm điểm chất lượng)
         modal.hide();
-        this._reRenderPage();
+        this._changeTaskStatus(taskId, 'completed');
       });
     }
 
@@ -5197,9 +5216,11 @@ ASMS.Pages.Tasks = {
         const comment = await ASMS.Utils.showConfirm('Bạn có muốn từ chối phê duyệt công việc này và yêu cầu sửa đổi không?');
         if (!comment) return;
 
+        const cur = ASMS.Store.getById('tasks', taskId);
         ASMS.Store.update('tasks', taskId, {
           status: 'in_progress',
-          progress: 80
+          progress: 80,
+          reworkCount: (cur?.reworkCount || 0) + 1   // đếm số lần trả lại cho tỷ lệ rework
         });
 
         // Add automatic comment of rejection
@@ -5301,20 +5322,24 @@ ASMS.Pages.Tasks = {
     }, 50);
   },
 
-  // Đổi trạng thái task; nếu chuyển sang review/completed mà chưa có giờ thực tế → bắt nhập trước
+  // Đổi trạng thái task; nếu chuyển sang review/completed mà chưa có giờ thực tế → bắt nhập trước;
+  // nếu là DUYỆT (review → hoàn thành) → mở modal chấm điểm chất lượng (1-5 sao)
   _changeTaskStatus(taskId, targetStatus) {
     const task = ASMS.Store.getById('tasks', taskId);
     if (!task) return;
+    const isApproval = task.status === 'review' && targetStatus === 'completed';
     const needHours = (targetStatus === 'review' || targetStatus === 'completed')
       && !(parseFloat(task.actualHours) > 0);
     if (needHours) {
-      this._promptActualHoursThenSetStatus(taskId, targetStatus);
+      this._promptActualHoursThenSetStatus(taskId, targetStatus, isApproval);
+    } else if (isApproval) {
+      this._promptApprovalScoreThenComplete(taskId, null);
     } else {
       this._applyStatusUpdate(taskId, targetStatus, null);
     }
   },
 
-  _applyStatusUpdate(taskId, targetStatus, actualHours) {
+  _applyStatusUpdate(taskId, targetStatus, actualHours, approvalScore = null) {
     const task = ASMS.Store.getById('tasks', taskId);
     if (!task) return;
     const today = new Date().toISOString().split('T')[0];
@@ -5326,6 +5351,17 @@ ASMS.Pages.Tasks = {
     else if (targetStatus === 'pending')     { updates.progress = 0; updates.completedDate = null; }
     if (actualHours != null) updates.actualHours = actualHours;
 
+    // Chỉ số chất lượng: đếm số lần bị trả lại (review → đang làm) cho tỷ lệ rework
+    if (task.status === 'review' && targetStatus === 'in_progress') {
+      updates.reworkCount = (task.reworkCount || 0) + 1;
+    }
+    // Điểm duyệt (1-5 sao) khi người duyệt phê duyệt hoàn thành
+    if (targetStatus === 'completed' && approvalScore != null) {
+      updates.approvalScore = approvalScore;
+      updates.approvalScoredBy = ASMS.Auth.getCurrentUser()?.employeeId || null;
+      updates.approvalScoredAt = new Date().toISOString();
+    }
+
     ASMS.Store.update('tasks', taskId, updates);
 
     const meta = {
@@ -5336,6 +5372,11 @@ ASMS.Pages.Tasks = {
     }[targetStatus] || { act: 'Cập nhật công việc', msg: 'đã cập nhật', type: 'info' };
 
     ASMS.ActivityLog.log(meta.act, 'task', `${task.title}${actualHours != null ? ` — thực tế ${actualHours}h` : ''}`, taskId);
+    // Ghi timeline trên task (mọi luồng đổi trạng thái đều có lịch sử)
+    const histType = { completed: 'approve', review: 'status', in_progress: 'reject', pending: 'status' }[targetStatus] || 'status';
+    const histDetail = approvalScore != null ? `Điểm chất lượng: ${approvalScore}/5 sao`
+      : (updates.reworkCount ? `Lần trả lại thứ ${updates.reworkCount}` : (actualHours != null ? `Thực tế ${actualHours}h` : ''));
+    this._addTaskHistory(taskId, meta.act, histDetail, histType);
     ASMS.Utils.showNotification(`"${task.title.slice(0, 30)}" ${meta.msg}`, meta.type);
 
     // Thông báo cho người liên quan (đẩy duyệt → người duyệt; duyệt/trả lại → người làm)
@@ -5349,7 +5390,7 @@ ASMS.Pages.Tasks = {
   },
 
   // Bắt buộc nhập giờ thực tế rồi mới chuyển trạng thái (review / completed)
-  _promptActualHoursThenSetStatus(taskId, targetStatus) {
+  _promptActualHoursThenSetStatus(taskId, targetStatus, isApproval = false) {
     const task = ASMS.Store.getById('tasks', taskId);
     if (!task) return;
     const isReview = targetStatus === 'review';
@@ -5385,7 +5426,8 @@ ASMS.Pages.Tasks = {
           return;
         }
         hide();
-        this._applyStatusUpdate(taskId, targetStatus, v);
+        if (isApproval) this._promptApprovalScoreThenComplete(taskId, v);
+        else this._applyStatusUpdate(taskId, targetStatus, v);
       }
     });
 
@@ -5394,6 +5436,69 @@ ASMS.Pages.Tasks = {
       if (window.lucide) lucide.createIcons();
       const el = document.getElementById('actual-hours-input');
       el?.focus(); el?.select();
+    }, 60);
+  },
+
+  // Modal chấm điểm chất lượng (1-5 sao) khi DUYỆT công việc — có thể bỏ qua
+  _promptApprovalScoreThenComplete(taskId, pendingHours) {
+    const task = ASMS.Store.getById('tasks', taskId);
+    if (!task) return;
+    const assignee = task.assigneeId ? ASMS.Store.getById('employees', task.assigneeId) : null;
+    const labels = { 1: 'Kém', 2: 'Cần cải thiện', 3: 'Đạt', 4: 'Tốt', 5: 'Xuất sắc' };
+
+    const content = `
+      <form id="approval-score-form">
+        <p style="font-size:0.85rem;color:var(--color-text-secondary);margin:0 0 14px;line-height:1.5;">
+          Đánh giá <strong>chất lượng hồ sơ</strong> trước khi duyệt hoàn thành${assignee ? ` (phụ trách: <strong>${ASMS.Utils.escapeHtml(assignee.fullName)}</strong>)` : ''}.
+        </p>
+        <div style="background:var(--color-bg-tertiary);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:0.82rem;">
+          <i data-lucide="clipboard-check" style="width:14px;height:14px;vertical-align:-2px;color:var(--color-accent);"></i>
+          ${ASMS.Utils.escapeHtml(task.title)}
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:6px;">
+          <div id="score-stars" style="display:flex;gap:6px;">
+            ${[1,2,3,4,5].map(n => `
+              <button type="button" class="score-star" data-score="${n}" title="${labels[n]}" style="background:none;border:none;cursor:pointer;padding:2px;line-height:0;">
+                <i data-lucide="star" style="width:34px;height:34px;color:var(--color-border);transition:color 0.1s;"></i>
+              </button>`).join('')}
+          </div>
+          <div id="score-label" style="font-size:0.82rem;font-weight:600;color:var(--color-text-tertiary);min-height:20px;">Chưa chấm</div>
+        </div>
+      </form>`;
+
+    let chosen = 0;
+    let done = false;
+    const finish = (score) => {
+      if (done) return; done = true;
+      this._applyStatusUpdate(taskId, 'completed', pendingHours, score);
+    };
+    const paint = (n) => {
+      document.querySelectorAll('#approval-score-form .score-star i').forEach((ic, i) => {
+        ic.style.color = i < n ? '#f59e0b' : 'var(--color-border)';
+        ic.setAttribute('fill', i < n ? '#f59e0b' : 'none');
+      });
+      const lbl = document.getElementById('score-label');
+      if (lbl) lbl.textContent = n ? `${n}/5 — ${labels[n]}` : 'Chưa chấm';
+    };
+
+    const modal = ASMS.Utils.createModal({
+      title: '<i data-lucide="award" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Chấm điểm & Duyệt hoàn thành',
+      content,
+      footer: `<button class="btn btn--secondary" id="score-skip-btn">Bỏ qua (không chấm)</button>
+               <button class="btn btn--primary" id="score-save-btn">Duyệt hoàn thành</button>`,
+      onCancel: () => finish(null)   // đóng bằng nút X / click ra ngoài → vẫn duyệt, không chấm
+    });
+
+    modal.show();
+    setTimeout(() => {
+      if (window.lucide) lucide.createIcons();
+      document.querySelectorAll('#approval-score-form .score-star').forEach(btn => {
+        btn.addEventListener('mouseenter', () => paint(parseInt(btn.dataset.score)));
+        btn.addEventListener('click', () => { chosen = parseInt(btn.dataset.score); paint(chosen); });
+      });
+      document.getElementById('score-stars')?.addEventListener('mouseleave', () => paint(chosen));
+      document.getElementById('score-save-btn')?.addEventListener('click', () => { finish(chosen > 0 ? chosen : null); modal.hide(); });
+      document.getElementById('score-skip-btn')?.addEventListener('click', () => { finish(null); modal.hide(); });
     }, 60);
   },
 
