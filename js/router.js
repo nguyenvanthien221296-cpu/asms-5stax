@@ -103,6 +103,7 @@ ASMS.Router = (() => {
       '/activity': 'Nhật ký Hoạt động',
       '/reports': 'Báo cáo',
       '/guide': 'Hướng dẫn & Cẩm nang',
+      '/processes': 'Quy trình công ty',
       '/settings': 'Cài đặt',
       '/permissions': 'Phân quyền'
     };

@@ -146,7 +146,8 @@ ASMS.App = (() => {
         cv('operations') ? navItem('/tasks', 'clipboard-check', 'Công việc', overdueTasks > 0 ? overdueTasks : '') : '',
         cv('customers')  ? navItem('/customers', 'building-2', 'Khách hàng') : '',
         cv('operations') ? navItem('/project-templates', 'layout-template', 'Thư viện mẫu') : '',
-        cv('tax')        ? navItem('/tax-calendar', 'calendar-clock', 'Lịch thuế', overdueTax > 0 ? overdueTax : '') : ''
+        cv('tax')        ? navItem('/tax-calendar', 'calendar-clock', 'Lịch thuế', overdueTax > 0 ? overdueTax : '') : '',
+        cv('operations') ? navItem('/processes', 'workflow', 'Quy trình') : ''
       ]) +
       navSection('NHÂN SỰ', [
         cv('payroll') ? navItem('/payroll-report', 'bar-chart-2', 'Báo cáo Lương') : '',
@@ -592,7 +593,8 @@ ASMS.App = (() => {
     '/benefits-config':  () => ASMS.Auth.canDo('edit_salary_config'),
     '/activity':         () => ASMS.Auth.canView('system'),
     '/settings':         () => ASMS.Auth.canView('system'),
-    '/permissions':      () => ASMS.Auth.canDo('manage_roles')
+    '/permissions':      () => ASMS.Auth.canDo('manage_roles'),
+    '/processes':        () => ASMS.Auth.canView('operations')
   };
 
   function canAccessRoute(path) {
@@ -618,6 +620,7 @@ ASMS.App = (() => {
     ASMS.Router.on('/activity', P.Activity);
     ASMS.Router.on('/reports', P.Reports);
     ASMS.Router.on('/guide', P.Guide);
+    ASMS.Router.on('/processes', P.Processes);
     ASMS.Router.on('/settings', P.Settings);
     ASMS.Router.on('/permissions', P.Roles);
   }

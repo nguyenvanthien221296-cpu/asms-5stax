@@ -117,6 +117,41 @@ ASMS.Pages.Guide = {
       ]
     },
     {
+      id: 'quy-trinh-cong-ty',
+      icon: 'workflow', color: '#3b82f6',
+      title: 'Quy trình công ty — Bàn giao công việc',
+      desc: 'Chuyển toàn bộ việc đang phụ trách / chờ duyệt và dự án quản lý từ một nhân viên sang người khác.',
+      html: `
+        <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🤝 Khi nào dùng</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Nhân viên <b>nghỉ việc, nghỉ thai sản, luân chuyển</b> — cần chuyển nhanh toàn bộ công việc sang người khác để không gián đoạn dịch vụ khách hàng. Đây là rủi ro vận hành lớn nhất của kế toán dịch vụ.
+            </div>
+          </div>
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">📋 Các bước</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:26%;">Bước</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  <tr><td><b>1. Mở</b></td><td>Sidebar <b>QUẢN LÝ → Quy trình</b> → thẻ <i>"Bàn giao công việc"</i>.</td></tr>
+                  <tr><td><b>2. Chọn người</b></td><td>Bàn giao <b>TỪ</b> nhân viên (người đi) <b>→ ĐẾN</b> nhân viên (người nhận).</td></tr>
+                  <tr><td><b>3. Xem trước</b></td><td>Hệ thống hiện số việc phụ trách / chờ duyệt / dự án quản lý + bảng việc theo khách hàng (kèm độ phức tạp &amp; ước tải) — chính là <b>tài liệu bàn giao</b>.</td></tr>
+                  <tr><td><b>4. Chọn phạm vi</b></td><td>Tích mục cần chuyển: việc đang phụ trách · việc chờ mình duyệt · quyền quản lý dự án.</td></tr>
+                  <tr><td><b>5. Thực hiện</b></td><td>Bấm <b>"Thực hiện bàn giao"</b> → xác nhận. Người nhận được <b>thông báo</b>; mỗi việc được ghi <b>lịch sử bàn giao</b>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div style="padding:12px 16px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:10px;color:var(--color-warning);font-size:0.83rem;line-height:1.6;">
+            <b>⚠️ Lưu ý</b><br>
+            • Chỉ chuyển <b>việc chưa hoàn thành</b> — việc đã xong giữ nguyên để bảo toàn lịch sử.<br>
+            • Cần quyền <b>chỉnh sửa công việc</b> mới thực hiện được; hành động ghi vào Nhật ký.
+          </div>
+        </div>`
+    },
+    {
       id: 'tao-tai-khoan',
       icon: 'user-plus', color: '#2da44e',
       title: 'Tạo tài khoản & cấp quyền',
