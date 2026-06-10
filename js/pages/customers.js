@@ -96,6 +96,31 @@ ASMS.Pages.Customers = {
     });
   },
 
+  // ─── Độ phức tạp (4 cấp) & phần hành ────────────────────────────────────
+  COMPLEXITY_LEVELS: {
+    1: { label: 'Cấp 1 — Đơn giản',     short: 'C1', color: '#22c55e' },
+    2: { label: 'Cấp 2 — Trung bình',   short: 'C2', color: '#3b82f6' },
+    3: { label: 'Cấp 3 — Phức tạp',     short: 'C3', color: '#f59e0b' },
+    4: { label: 'Cấp 4 — Rất phức tạp', short: 'C4', color: '#ef4444' },
+  },
+
+  WORKLOAD_CATALOG: [
+    { key: 'inv_in',    label: 'Hóa đơn đầu vào' },
+    { key: 'inv_out',   label: 'Hóa đơn đầu ra' },
+    { key: 'bank',      label: 'Giao dịch ngân hàng' },
+    { key: 'inventory', label: 'Kho / Giá thành' },
+    { key: 'payroll',   label: 'Lương & BHXH' },
+    { key: 'xnk',       label: 'Xuất nhập khẩu' },
+    { key: 'asset',     label: 'TSCĐ / CCDC' },
+    { key: 'other',     label: 'Khác' },
+  ],
+
+  _complexityBadge(level, compact = false) {
+    const lv = this.COMPLEXITY_LEVELS[level];
+    if (!lv) return '<span style="color:var(--color-text-tertiary);font-size:0.78rem;">Chưa ĐG</span>';
+    return `<span class="badge" style="background:${lv.color}1a;color:${lv.color};border:1px solid ${lv.color}55;" title="${lv.label}">${compact ? lv.short : lv.label}</span>`;
+  },
+
   _getStatusBadge(status) {
     const map = {
       active:    { cls: 'badge--success', label: 'Đang HĐ' },
@@ -209,6 +234,7 @@ ASMS.Pages.Customers = {
               <th class="sortable" data-sort="id">Mã KH ${si('id')}</th>
               <th class="sortable" data-sort="companyName">Tên công ty ${si('companyName')}</th>
               <th class="sortable" data-sort="taxCode">MST ${si('taxCode')}</th>
+              <th class="sortable" data-sort="complexityLevel" style="text-align:center" title="Độ phức tạp (4 cấp)">Độ PT ${si('complexityLevel')}</th>
               ${showContacts ? `<th>Người liên hệ</th>` : ''}
               ${showFees ? `<th class="sortable" data-sort="monthlyFee" style="text-align:right">Phí hàng tháng ${si('monthlyFee')}</th>` : ''}
               <th>Trạng thái HĐ</th>
@@ -231,6 +257,7 @@ ASMS.Pages.Customers = {
                     ${cust.shortName ? `<div style="font-size:0.72rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(cust.shortName)}</div>` : ''}
                   </td>
                   <td>${ASMS.Utils.escapeHtml(cust.taxCode || '—')}</td>
+                  <td style="text-align:center">${this._complexityBadge(cust.complexityLevel, true)}</td>
                   ${showContacts ? `<td>
                     <div>${ASMS.Utils.escapeHtml(cust.contactPerson || '—')}</div>
                     ${cust.contactPhone ? `<small style="color:var(--color-text-secondary)">${ASMS.Utils.escapeHtml(cust.contactPhone)}</small>` : ''}
@@ -379,6 +406,7 @@ ASMS.Pages.Customers = {
               ['Văn phòng QL',    customer.managingOffice || '—'],
               ['Trạng thái HĐ',   this._getStatusBadge(customer.status || 'active')],
               ['Trạng thái DN',   this._getBusinessStatusBadge(customer.businessStatus || 'operating')],
+              ['Độ phức tạp',     this._complexityBadge(customer.complexityLevel)],
               ...(showFees ? [['Phí hàng tháng',  `<strong style="color:var(--color-success)">${customer.monthlyFee ? ASMS.Utils.formatCurrency(customer.monthlyFee) : '—'}</strong>`]] : []),
               ['Ngày bắt đầu HĐ', customer.contractStart ? ASMS.Utils.formatDate(customer.contractStart) : '—'],
               ['Ngày kết thúc HĐ',customer.contractEnd ? ASMS.Utils.formatDate(customer.contractEnd) : '—'],
@@ -411,6 +439,18 @@ ASMS.Pages.Customers = {
           </div>
         </div>` : ''}
       </div>
+
+      ${(customer.workloadItems && customer.workloadItems.length) ? `
+        <div class="detail-info-card" style="margin-top:16px">
+          <h4><i data-lucide="layers"></i> Phần hành xử lý & khối lượng</h4>
+          <div class="detail-info-rows">
+            ${customer.workloadItems.map(w => `
+              <div class="detail-info-row">
+                <span class="detail-info-row__label">${ASMS.Utils.escapeHtml(w.label || w.key)}</span>
+                <span class="detail-info-row__value">${ASMS.Utils.escapeHtml(w.volume || '✓ Có phát sinh')}</span>
+              </div>`).join('')}
+          </div>
+        </div>` : ''}
 
       ${customer.notes ? `
         <div class="detail-info-card" style="margin-top:16px">
@@ -1291,6 +1331,34 @@ ASMS.Pages.Customers = {
           <label class="form-label">Dịch vụ đăng ký (cách nhau bằng dấu phẩy)</label>
           <input type="text" class="form-input" id="cust-services" value="${ASMS.Utils.escapeHtml((c.services||[]).join(', '))}" placeholder="VD: Kế toán, Thuế, Bảo hiểm">
         </div>
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:16px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          📊 Độ phức tạp & phần hành
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="max-width:300px;">
+            <label class="form-label">Cấp độ phức tạp</label>
+            <select class="form-select" id="cust-complexity">
+              <option value="">— Chưa đánh giá —</option>
+              ${[1,2,3,4].map(l => `<option value="${l}" ${c.complexityLevel === l ? 'selected' : ''}>${this.COMPLEXITY_LEVELS[l].label}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phần hành xử lý & khối lượng <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.74rem;">(tích phần hành có phát sinh; ghi số lượng/tháng hoặc lưu ý phần tốn thời gian)</span></label>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 16px;">
+            ${this.WORKLOAD_CATALOG.map(w => {
+              const cur = (c.workloadItems || []).find(x => x.key === w.key);
+              return `
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label style="display:flex;align-items:center;gap:6px;min-width:150px;font-size:0.82rem;cursor:pointer;white-space:nowrap;">
+                  <input type="checkbox" class="cwl-check" data-key="${w.key}" data-label="${w.label}" ${cur ? 'checked' : ''}> ${w.label}
+                </label>
+                <input type="text" class="form-input cwl-vol" data-key="${w.key}" value="${ASMS.Utils.escapeHtml(cur ? (cur.volume || '') : '')}" placeholder="VD: ~200 ct/tháng" style="flex:1;padding:4px 8px;font-size:0.78rem;" ${cur ? '' : 'disabled'}>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
         <div class="form-group">
           <label class="form-label">Ghi chú / Mô tả</label>
           <textarea class="form-textarea" id="cust-notes" rows="3" placeholder="Thông tin bổ sung về khách hàng...">${ASMS.Utils.escapeHtml(c.notes||'')}</textarea>
@@ -1304,6 +1372,13 @@ ASMS.Pages.Customers = {
       onCancel: () => modal.hide()
     });
     modal.show();
+    // Phần hành: tích checkbox mới cho nhập khối lượng
+    document.querySelectorAll('#customer-form .cwl-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const inp = document.querySelector(`#customer-form .cwl-vol[data-key="${cb.dataset.key}"]`);
+        if (inp) { inp.disabled = !cb.checked; if (cb.checked) inp.focus(); else inp.value = ''; }
+      });
+    });
   },
 
   _saveCustomer(customerId, modal) {
@@ -1336,6 +1411,15 @@ ASMS.Pages.Customers = {
     // Chỉ ghi phí khi ô hiển thị (người dùng có quyền sửa phí) — tránh xóa phí cũ về 0.
     const feeEl = g('cust-monthlyFee');
     if (feeEl) data.monthlyFee = parseFloat(feeEl.value) || 0;
+
+    // Độ phức tạp (4 cấp) + phần hành xử lý
+    const lvlEl = g('cust-complexity');
+    if (lvlEl) data.complexityLevel = parseInt(lvlEl.value) || null;
+    data.workloadItems = [...document.querySelectorAll('#customer-form .cwl-check:checked')].map(cb => ({
+      key:    cb.dataset.key,
+      label:  cb.dataset.label,
+      volume: (document.querySelector(`#customer-form .cwl-vol[data-key="${cb.dataset.key}"]`)?.value || '').trim()
+    }));
 
     if (customerId) {
       ASMS.Store.update('customers', customerId, data);
