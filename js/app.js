@@ -476,6 +476,7 @@ ASMS.App = (() => {
       title: '<i data-lucide="bell" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Tùy chọn thông báo',
       content: `<div style="display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:0.85rem;">Nhắc trước hạn mặc định <input type="number" id="np-offset" value="${p.reminderOffsetMinutes}" min="5" max="10080" step="5" class="form-input" style="width:80px;"> phút <span style="color:var(--color-text-tertiary);font-size:0.72rem;">(mỗi việc chỉnh riêng được)</span></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:0.85rem;flex-wrap:wrap;">Leo thang việc tôi duyệt: báo trước hạn <input type="number" id="np-esc-days" value="${p.escalatePreDueDays != null ? p.escalatePreDueDays : 1}" min="0" max="30" class="form-input" style="width:70px;"> ngày <span style="color:var(--color-text-tertiary);font-size:0.72rem;">(nếu việc chưa được đẩy duyệt; quá hạn luôn báo mỗi ngày)</span></div>
         <div style="display:grid;grid-template-columns:1fr 64px 64px;gap:6px;padding-bottom:6px;border-bottom:2px solid var(--color-border);font-size:0.74rem;font-weight:700;text-transform:uppercase;color:var(--color-text-secondary);">
           <span>Loại thông báo</span><span style="text-align:center;">Trong app</span><span style="text-align:center;">Email</span>
         </div>
@@ -489,8 +490,10 @@ ASMS.App = (() => {
         const types = {}, emailTypes = {};
         ov.querySelectorAll('.np-inapp').forEach(cb => types[cb.dataset.k] = cb.checked);
         ov.querySelectorAll('.np-email').forEach(cb => emailTypes[cb.dataset.k] = cb.checked);
+        const escDays = parseInt(ov.querySelector('#np-esc-days').value);
         ASMS.Notify.setPrefs({
           reminderOffsetMinutes: parseInt(ov.querySelector('#np-offset').value) || 30,
+          escalatePreDueDays: isNaN(escDays) ? 1 : Math.min(30, Math.max(0, escDays)),
           types, emailTypes
         });
         hide();

@@ -16,15 +16,17 @@ ASMS.Notify = (() => {
     comment:  { icon: 'message-circle',color: '#8b5cf6', label: 'Bình luận' },
     due_soon: { icon: 'alarm-clock',   color: '#f59e0b', label: 'Sắp đến hạn' },
     overdue:  { icon: 'alert-octagon', color: '#ef4444', label: 'Quá hạn' },
+    escalated:{ icon: 'alert-triangle',color: '#b91c1c', label: 'Leo thang (việc tôi duyệt)' },
   };
 
   const DEFAULT_PREFS = {
     reminderOffsetMinutes: 30, // mặc định nhắc 30 phút trước hạn (mỗi task có thể chỉnh riêng)
     defaultDueTime: '17:00',   // giờ hạn mặc định khi task chỉ có ngày
+    escalatePreDueDays: 1,     // leo thang cho người duyệt khi còn ≤ N ngày mà việc chưa đẩy duyệt
     // Nhận thông báo TRONG APP theo loại
-    types:      { assigned: true, review: true, approved: true, returned: true, comment: true,  due_soon: true, overdue: true },
+    types:      { assigned: true, review: true, approved: true, returned: true, comment: true,  due_soon: true, overdue: true, escalated: true },
     // Gửi EMAIL theo loại (tùy chỉnh riêng — mặc định tắt bình luận để tránh spam mail)
-    emailTypes: { assigned: true, review: true, approved: true, returned: true, comment: false, due_soon: true, overdue: true }
+    emailTypes: { assigned: true, review: true, approved: true, returned: true, comment: false, due_soon: true, overdue: true, escalated: true }
   };
 
   // ─── Prefs (lưu theo từng người dùng) ───────────────────────
@@ -182,6 +184,49 @@ ASMS.Notify = (() => {
     return `${Math.round(h / 24)} ngày`;
   }
 
+  // Leo thang cấp 2: báo cho NGƯỜI DUYỆT (fallback: quản lý dự án) về việc của NGƯỜI KHÁC khi
+  // (a) đã quá hạn, hoặc (b) còn ≤ escalatePreDueDays ngày mà vẫn chưa đẩy duyệt.
+  // Nhắc lại 1 lần/ngày cho tới khi việc được xử lý (dedupe qua _seen).
+  function _escRecipient(t) {
+    if (t.approverId) return t.approverId;
+    const proj = t.projectId ? ASMS.Store.getById('projects', t.projectId) : null;
+    return (proj && proj.managerId) || null;
+  }
+
+  function _scanEscalations(empId, now, seen, prefs) {
+    let created = 0;
+    const preDueMs = (prefs.escalatePreDueDays != null ? prefs.escalatePreDueDays : 1) * 86400000;
+
+    ASMS.Store.query('tasks', t => !t.parentId && t.status !== 'completed' && t.dueDate && t.assigneeId !== empId)
+      .forEach(t => {
+        if (_escRecipient(t) !== empId) return;
+        const dueDT = dueDateTime(t);
+        if (!dueDT) return;
+        const who = _emp(t.assigneeId);
+        const whoName = (who && who.fullName) || 'Chưa giao';
+
+        if (now >= dueDT) {
+          const key = `${t.id}|esc_overdue`;
+          if (seen.keys[key]) return;
+          seen.keys[key] = true;
+          const days = Math.floor((now - dueDT) / 86400000);
+          const r = push({ recipientId: empId, type: 'escalated', taskId: t.id,
+            title: `Quá hạn${days > 0 ? ` ${days} ngày` : ''}: ${t.title}`,
+            message: `Phụ trách: ${whoName} · Hạn: ${_fmtDue(t)}` });
+          if (r) created++;
+        } else if (t.status !== 'review' && (dueDT - now) <= preDueMs) {
+          const key = `${t.id}|esc_predue`;
+          if (seen.keys[key]) return;
+          seen.keys[key] = true;
+          const r = push({ recipientId: empId, type: 'escalated', taskId: t.id,
+            title: `Sắp đến hạn nhưng chưa đẩy duyệt: ${t.title}`,
+            message: `Phụ trách: ${whoName} · Còn ${_humanize(dueDT - now)} · hạn ${_fmtDue(t)}` });
+          if (r) created++;
+        }
+      });
+    return created;
+  }
+
   // Lần 2: nhắc trước hạn theo MỐC GIỜ + độ trễ riêng của từng task (mặc định 30 phút).
   // Quá hạn: nhắc 1 lần/ngày. Pre-due: nhắc đúng 1 lần (cờ task.reminderSent).
   function scanDeadlines(empId) {
@@ -215,6 +260,8 @@ ASMS.Notify = (() => {
           if (r) created++;
         }
       });
+
+    created += _scanEscalations(empId, now, seen, prefs);
 
     _saveSeen(seen);
     return created;
