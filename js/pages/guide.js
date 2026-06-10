@@ -115,6 +115,79 @@ ASMS.Pages.Guide = {
       ]
     },
     {
+      id: 'tao-tai-khoan',
+      icon: 'user-plus', color: '#2da44e',
+      title: 'Tạo tài khoản & cấp quyền',
+      desc: 'Các bước tạo tài khoản đăng nhập cho nhân viên mới và cấp quyền sử dụng phần mềm.',
+      html: `
+        <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🧭 Trước khi bắt đầu (làm 1 lần)</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              • Phải đăng nhập bằng tài khoản <b>Quản trị viên (admin)</b> mới thấy mục <i>Quản lý người dùng</i>.<br>
+              • Kiểm tra các <b>vị trí (bộ quyền mẫu)</b> đã đúng nhu cầu chưa: Cài đặt → <i>Vị trí &amp; quyền mẫu</i>. Nếu cần, tạo/sửa vị trí <b>trước</b> rồi mới tạo tài khoản — như vậy gán vị trí là nhân viên có ngay quyền chuẩn.
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">👤 Các bước tạo tài khoản cho 1 nhân viên</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:26%;">Bước</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  <tr><td><b>1. Mở màn quản lý</b></td><td>Cài đặt → <i>Quản lý người dùng</i> → bấm nút <b>"+ Tạo tài khoản"</b> (góc phải).</td></tr>
+                  <tr><td><b>2. Nhập thông tin</b></td><td><b>Họ và tên</b> và <b>Email</b> là bắt buộc — email chính là tên đăng nhập. Số điện thoại tuỳ chọn.</td></tr>
+                  <tr><td><b>3. Chọn vị trí</b></td><td>Ô <b>Vai trò</b> = vị trí (bộ quyền mẫu). Mặc định là <i>Nhân viên</i>; đổi sang vị trí phù hợp.</td></tr>
+                  <tr><td><b>4. Liên kết hồ sơ NV</b></td><td><i>(Tuỳ chọn)</i> ô <b>Liên kết nhân viên</b> — nối tài khoản với hồ sơ nhân sự để báo cáo &amp; lương khớp đúng người.</td></tr>
+                  <tr><td><b>5. Tạo &amp; lấy mật khẩu</b></td><td>Bấm <b>"Tạo tài khoản"</b>. Hệ thống hiện <b>mật khẩu tạm thời</b> — bấm nút <i>copy</i> để sao chép. (Bạn <b>không</b> bị đăng xuất.)</td></tr>
+                  <tr><td><b>6. Bàn giao</b></td><td>Gửi <b>email + mật khẩu tạm</b> cho nhân viên qua kênh riêng (chat/điện thoại). Mật khẩu chỉ hiện 1 lần ở bước này.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🔑 Nhân viên đăng nhập lần đầu</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Nhân viên mở phần mềm, đăng nhập bằng <b>email + mật khẩu tạm</b>, rồi vào menu tài khoản (góc trên phải) → <b>"Đổi mật khẩu"</b> để đặt mật khẩu riêng. Quên mật khẩu thì admin bấm <b>"Đặt lại mật khẩu"</b> trong Quản lý người dùng (gửi email đặt lại).
+            </div>
+          </div>
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🎚️ Tinh chỉnh thêm (tuỳ chọn)</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Sau khi tạo, vào Cài đặt → <i>Quản lý người dùng</i> → <b>Sửa</b> nhân viên để:<br>
+              • <b>"Xem &amp; tinh chỉnh quyền…"</b> — thêm/bớt quyền riêng cho người này (ghi đè vị trí).<br>
+              • <b>Phạm vi dự án</b> — giới hạn họ chỉ thấy khách hàng &amp; công việc của dự án được giao.<br>
+              Chi tiết cơ chế xem mục <b>"Phân quyền &amp; Bảo mật"</b> ngay bên dưới.
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">🛠️ Quản lý tài khoản về sau</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Việc cần làm</th><th>Cách làm</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Đổi vị trí / quyền</b></td><td>Quản lý người dùng → Sửa → đổi Vị trí hoặc tinh chỉnh quyền.</td></tr>
+                  <tr><td><b>Đặt lại mật khẩu</b></td><td>Quản lý người dùng → nút <b>Đặt lại mật khẩu</b> (gửi email đặt lại cho nhân viên).</td></tr>
+                  <tr><td><b>Tạm khoá</b> tài khoản</td><td>Nút 🔒 — nhân viên không đăng nhập được nhưng vẫn giữ hồ sơ.</td></tr>
+                  <tr><td><b>Xoá hẳn</b> tài khoản</td><td>Nút 🗑 xoá hồ sơ + quyền; cần xoá thêm tài khoản đăng nhập trong <b>Firebase Console → Authentication</b> để khoá triệt để.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="padding:12px 16px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:10px;color:var(--color-warning);font-size:0.83rem;line-height:1.6;">
+            <b>⚠️ Lưu ý</b><br>
+            • Mật khẩu tạm chỉ hiện <b>một lần</b> lúc tạo — sao chép &amp; gửi ngay, đừng đóng vội.<br>
+            • Quyền mới có hiệu lực <b>sau khi nhân viên đăng nhập lại</b>.<br>
+            • Mỗi email là một tài khoản; không tạo trùng email đã có.
+          </div>
+        </div>`
+    },
+    {
       id: 'phan-quyen',
       icon: 'shield-check', color: '#a371f7',
       title: 'Phân quyền & Bảo mật',
@@ -212,7 +285,7 @@ ASMS.Pages.Guide = {
       <div class="page-content">
         <!-- Mục lục -->
         <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:16px 18px;margin-bottom:20px;">
-          <div style="font-size:0.7rem;font-weight:700;color:var(--color-text-secondary);letter-spacing:0.6px;text-transform:uppercase;margin-bottom:12px;">📚 Mục lục — Các báo cáo</div>
+          <div style="font-size:0.7rem;font-weight:700;color:var(--color-text-secondary);letter-spacing:0.6px;text-transform:uppercase;margin-bottom:12px;">📚 Mục lục — Báo cáo &amp; Hướng dẫn</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             ${s.map(sec => `
               <a href="#/guide" data-guide-jump="${sec.id}" style="display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg);text-decoration:none;cursor:pointer;transition:all 0.15s;">

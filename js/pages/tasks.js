@@ -3235,7 +3235,48 @@ ASMS.Pages.Tasks = {
       const nameEl = e.target.closest('.section-name-text');
       if (nameEl) { e.stopPropagation(); startSectionRename(nameEl.dataset.sectionId); return; }
       const renameBtn = e.target.closest('.section-rename-btn');
-      if (renameBtn) { e.stopPropagation(); startSectionRename(renameBtn.dataset.sectionId); return; }
+      if (renameBtn) {
+        e.stopPropagation();
+        const sid = renameBtn.dataset.sectionId;
+        // Close any existing section menu
+        document.querySelectorAll('.section-ctx-menu').forEach(m => m.remove());
+        const rect = renameBtn.getBoundingClientRect();
+        const menu = document.createElement('div');
+        menu.className = 'section-ctx-menu';
+        menu.style.cssText = `position:fixed;z-index:9999;background:var(--color-bg);border:1px solid var(--color-border);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.15);min-width:160px;padding:4px 0;`;
+        menu.style.top = `${rect.bottom + 4}px`;
+        menu.style.left = `${rect.left}px`;
+        menu.innerHTML = `
+          <div class="section-ctx-item" data-action="rename" data-sid="${sid}" style="padding:7px 14px;cursor:pointer;font-size:0.82rem;color:var(--color-text);display:flex;align-items:center;gap:8px;">
+            <span style="font-size:0.9rem;">✏️</span> Đổi tên mục tiêu
+          </div>
+          <div style="height:1px;background:var(--color-border-light);margin:3px 0;"></div>
+          <div class="section-ctx-item" data-action="delete" data-sid="${sid}" style="padding:7px 14px;cursor:pointer;font-size:0.82rem;color:#ef4444;display:flex;align-items:center;gap:8px;">
+            <span style="font-size:0.9rem;">🗑️</span> Xóa mục tiêu
+          </div>`;
+        document.body.appendChild(menu);
+        const closeMenu = () => menu.remove();
+        setTimeout(() => document.addEventListener('click', closeMenu, { once: true }), 0);
+        menu.addEventListener('click', ev => {
+          ev.stopPropagation();
+          const item = ev.target.closest('.section-ctx-item');
+          if (!item) return;
+          closeMenu();
+          if (item.dataset.action === 'rename') {
+            startSectionRename(item.dataset.sid);
+          } else if (item.dataset.action === 'delete') {
+            const tasks = ASMS.Store.query('tasks', t => t.sectionId === item.dataset.sid && !t.parentId);
+            const msg = tasks.length > 0
+              ? `Mục tiêu này có ${tasks.length} task. Xóa mục tiêu sẽ xóa toàn bộ task bên trong.\nBạn có chắc chắn muốn xóa?`
+              : 'Bạn có chắc chắn muốn xóa mục tiêu này?';
+            if (!confirm(msg)) return;
+            tasks.forEach(t => ASMS.Store.remove('tasks', t.id));
+            ASMS.Store.remove('sections', item.dataset.sid);
+            this._refreshDataContainer();
+          }
+        });
+        return;
+      }
     });
 
     // Add section button
@@ -6484,12 +6525,12 @@ ASMS.Pages.Tasks = {
       const findEmp = (name) => {
         if (!name) return null;
         const n = String(name).trim().toLowerCase();
-        return employees.find(e => e.fullName.toLowerCase().includes(n) || e.id.toLowerCase() === n) || null;
+        return employees.find(e => (e.fullName || '').toLowerCase().includes(n) || (e.id || '').toLowerCase() === n) || null;
       };
       const findOrCreateCust = (name) => {
         if (!name || !String(name).trim()) return project.customerId || null;
         const n = String(name).trim();
-        let c = customers.find(c => c.name.toLowerCase().includes(n.toLowerCase()));
+        let c = customers.find(c => (c.name || '').toLowerCase().includes(n.toLowerCase()));
         if (!c) c = ASMS.Store.add('customers', { name: n, contractStatus: 'active', monthlyFee: 0, services: [] });
         return c.id;
       };
@@ -6497,7 +6538,7 @@ ASMS.Pages.Tasks = {
       // Cache section name → id (create if missing)
       const sectionCache = {};
       const existingSections = ASMS.Store.query('sections', s => s.projectId === projId);
-      existingSections.forEach(s => { sectionCache[s.name.trim().toLowerCase()] = s.id; });
+      existingSections.forEach(s => { sectionCache[(s.name || '').trim().toLowerCase()] = s.id; });
 
       const getOrCreateSection = (name) => {
         if (!name || !String(name).trim()) return null;
@@ -6774,7 +6815,7 @@ ASMS.Pages.Tasks = {
         // 1. Find or create Customer
         let customerId = null;
         if (custName.trim()) {
-          let cust = customers.find(c => c.name.toLowerCase().includes(custName.toLowerCase()) || c.id.toLowerCase() === custName.toLowerCase());
+          let cust = customers.find(c => (c.name || '').toLowerCase().includes(custName.toLowerCase()) || (c.id || '').toLowerCase() === custName.toLowerCase());
           if (!cust) {
             cust = ASMS.Store.add('customers', {
               name: custName,
@@ -6789,7 +6830,7 @@ ASMS.Pages.Tasks = {
         // 2. Find or create Project (with auto-generated sequential code)
         let projectId = null;
         if (projName.trim()) {
-          let proj = projects.find(p => p.name.toLowerCase() === projName.toLowerCase() || p.id.toLowerCase() === projName.toLowerCase());
+          let proj = projects.find(p => (p.name || '').toLowerCase() === projName.toLowerCase() || (p.id || '').toLowerCase() === projName.toLowerCase());
           if (!proj) {
             proj = ASMS.Store.add('projects', {
               name: projName,
@@ -6807,13 +6848,13 @@ ASMS.Pages.Tasks = {
         // 3. Find Assignee / Approver
         let assigneeId = user.employeeId;
         if (assigneeName.trim()) {
-          const emp = employees.find(e => e.fullName.toLowerCase().includes(assigneeName.toLowerCase()) || e.id.toLowerCase() === assigneeName.toLowerCase());
+          const emp = employees.find(e => (e.fullName || '').toLowerCase().includes(assigneeName.toLowerCase()) || (e.id || '').toLowerCase() === assigneeName.toLowerCase());
           if (emp) assigneeId = emp.id;
         }
 
         let approverId = user.employeeId;
         if (approverName.trim()) {
-          const emp = employees.find(e => e.fullName.toLowerCase().includes(approverName.toLowerCase()) || e.id.toLowerCase() === approverName.toLowerCase());
+          const emp = employees.find(e => (e.fullName || '').toLowerCase().includes(approverName.toLowerCase()) || (e.id || '').toLowerCase() === approverName.toLowerCase());
           if (emp) approverId = emp.id;
         }
 
