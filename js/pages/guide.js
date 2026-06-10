@@ -85,6 +85,8 @@ ASMS.Pages.Guide = {
       metrics: [
         { name: 'Tổng CV / Hoàn thành', formula: 'Đếm task có assigneeId = nhân viên / trong đó số task "Hoàn thành"', note: '' },
         { name: 'Đúng hạn (%)', formula: 'Số task hoàn thành đúng hạn ÷ Số task hoàn thành × 100%', note: 'Đúng hạn = Ngày hoàn thành ≤ Hạn chót. Tô màu: ≥80% xanh, 50–80% vàng, <50% đỏ.' },
+        { name: 'Tỉ lệ trả lại (%)', formula: 'Số task hoàn thành TỪNG bị trả lại ÷ Số task hoàn thành × 100%', note: 'Mỗi lần người duyệt "Trả lại chỉnh sửa", bộ đếm của task tăng 1. Chỉ số chất lượng — càng thấp càng tốt. Tô màu: ≤10% xanh, ≤30% vàng, cao hơn đỏ. Chỉ tính dữ liệu phát sinh từ khi bật tính năng.' },
+        { name: 'Điểm duyệt TB (★)', formula: 'Trung bình điểm chất lượng (1–5 sao) người duyệt chấm khi phê duyệt', note: 'Người duyệt chấm sao lúc "Duyệt & Hoàn thành" (có thể bỏ qua). Tô màu: ≥4 xanh, ≥3 vàng, <3 đỏ. Kèm số lượt đã chấm.' },
         { name: 'Tổng giờ', formula: 'Σ (Giờ thực tế của tất cả task được giao)', note: '' },
         { name: 'TB giờ/task', formula: 'Tổng giờ ÷ Số task hoàn thành', note: 'Giờ công trung bình bỏ ra cho mỗi task đã xong.' },
       ]
@@ -267,6 +269,80 @@ ASMS.Pages.Guide = {
             • Vị trí <b>Quản trị viên</b> luôn toàn quyền — không chỉnh hay xóa được.<br>
             • Mọi thay đổi quyền chỉ có hiệu lực <b>sau khi nhân viên đăng nhập lại</b>.<br>
             • Quyền có hiệu lực ở cả giao diện lẫn cơ sở dữ liệu (theo phân hệ); việc ẩn dữ liệu phí/phạm vi áp dụng ở giao diện.
+          </div>
+        </div>`
+    },
+    {
+      id: 'quan-tri-hieu-suat',
+      icon: 'gauge', color: '#0ea5e9',
+      title: 'Quản trị hiệu suất & chất lượng',
+      desc: 'Phân hạng độ phức tạp khách hàng, chấm điểm chất lượng khi duyệt, đếm số lần trả lại, và cảnh báo leo thang.',
+      html: `
+        <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
+
+          <div style="background:var(--color-info-bg,var(--color-card-bg));border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:6px;">🎯 Mục tiêu</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Bốn công cụ giúp đo lường &amp; điều phối hiệu suất phù hợp đặc thù kế toán dịch vụ (việc lặp theo chu kỳ, dồn cục mùa hạn nộp, chất lượng phụ thuộc con người). Số liệu <b>tích lũy dần từ khi bật</b> — càng dùng đều, báo cáo càng chính xác.
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">① Phân hạng độ phức tạp khách hàng (4 cấp)</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Nội dung</th><th>Mô tả</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Làm ở đâu</b></td><td>Khách hàng → Thêm/Sửa → mục <i>"📊 Độ phức tạp &amp; phần hành"</i>.</td></tr>
+                  <tr><td><b>4 cấp độ</b></td><td><b>C1</b> Đơn giản · <b>C2</b> Trung bình · <b>C3</b> Phức tạp · <b>C4</b> Rất phức tạp. Hiện badge màu ở cột "Độ PT" của bảng khách hàng (bấm để sắp xếp).</td></tr>
+                  <tr><td><b>Phần hành</b></td><td>Tích các phần hành có phát sinh (hóa đơn vào/ra, ngân hàng, kho/giá thành, lương BHXH, XNK, TSCĐ, khác) và ghi khối lượng (VD "~200 ct/tháng").</td></tr>
+                  <tr><td><b>Dùng để</b></td><td>Làm trọng số khi cân tải công việc; làm tài liệu bàn giao khi đổi người phụ trách.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">② Chấm điểm chất lượng khi duyệt (1–5 sao)</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Nội dung</th><th>Mô tả</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Khi nào</b></td><td>Lúc người duyệt bấm <b>"Duyệt &amp; Hoàn thành"</b> một việc đang chờ duyệt (từ vòng tròn trạng thái, kéo Kanban, hay nút duyệt trong bảng chi tiết).</td></tr>
+                  <tr><td><b>Thang điểm</b></td><td>★1 Kém · ★2 Cần cải thiện · ★3 Đạt · ★4 Tốt · ★5 Xuất sắc. <b>Có thể bỏ qua</b> nếu không muốn chấm.</td></tr>
+                  <tr><td><b>Xem ở đâu</b></td><td>Báo cáo hiệu suất → cột <b>"Điểm duyệt TB ★"</b> theo từng nhân viên + thẻ KPI tổng đội.</td></tr>
+                  <tr><td><b>Khuyến nghị</b></td><td>Nhắc người duyệt chấm sao đều tay — dữ liệu mới đủ để dùng trong họp đánh giá.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">③ Tỉ lệ bị trả lại (rework)</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              Mỗi lần một việc bị <b>trả lại chỉnh sửa</b> (Chờ duyệt → Đang làm), hệ thống tự tăng bộ đếm của việc đó. Báo cáo hiệu suất hiển thị <b>"Tỉ lệ trả lại %"</b> = số việc hoàn thành từng bị trả lại ÷ tổng việc hoàn thành. Đây là chỉ số chất lượng quan trọng của nghề — sai sót hồ sơ là rủi ro trực tiếp với khách. Càng thấp càng tốt.
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">④ Cảnh báo leo thang (cho người duyệt / quản lý)</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Nội dung</th><th>Mô tả</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Ai nhận</b></td><td>Người <b>duyệt</b> công việc (nếu việc không có người duyệt thì <b>quản lý dự án</b>) — báo về việc của <i>người khác</i>.</td></tr>
+                  <tr><td><b>Khi nào báo</b></td><td>(a) Việc <b>quá hạn</b> mà chưa xong → nhắc lại mỗi ngày; (b) còn <b>≤ N ngày</b> tới hạn mà việc vẫn <b>chưa được đẩy duyệt</b>.</td></tr>
+                  <tr><td><b>Chỉnh ngưỡng</b></td><td>Chuông thông báo (góc trên) → <i>Tùy chọn</i> → ô <b>"Leo thang việc tôi duyệt"</b> (mặc định 1 ngày, đặt 0–30). Bật/tắt in-app &amp; email riêng như các loại khác.</td></tr>
+                  <tr><td><b>Ý nghĩa</b></td><td>Trễ hạn thuế = phạt tiền thật của khách. Cảnh báo sớm để quản lý can thiệp <b>trước khi</b> trễ.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="padding:12px 16px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:10px;color:var(--color-warning);font-size:0.83rem;line-height:1.6;">
+            <b>⚠️ Lưu ý</b><br>
+            • Các chỉ số chất lượng (điểm duyệt, tỉ lệ trả lại) chỉ tính <b>dữ liệu phát sinh từ khi bật tính năng</b> — việc cũ không có.<br>
+            • <b>Định mức giờ chuẩn</b> theo loại công việc sẽ xây sau, khi đã tích lũy đủ giờ thực tế (actualHours) để đặt mức sát thực tế thay vì áp đặt.
           </div>
         </div>`
     },
