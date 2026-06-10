@@ -102,6 +102,9 @@ ASMS.Pages.Tasks = {
             <button class="btn-sidebar-filter ${this._currentSidebarFilter === 'performance' ? 'active' : ''}" data-filter="performance" title="Báo cáo hiệu suất">
               <i data-lucide="bar-chart-2" class="tsb-icon" style="width:16px;height:16px;flex-shrink:0;color:var(--color-accent);"></i><span class="tsb-label">Báo cáo hiệu suất</span>
             </button>
+            <button class="btn-sidebar-filter ${this._currentSidebarFilter === 'workload' ? 'active' : ''}" data-filter="workload" title="Cân tải công việc">
+              <i data-lucide="gauge" class="tsb-icon" style="width:16px;height:16px;flex-shrink:0;color:var(--color-warning);"></i><span class="tsb-label">Cân tải công việc</span>
+            </button>
           </div>
         </aside>
 
@@ -1025,6 +1028,16 @@ ASMS.Pages.Tasks = {
     if (this._currentSidebarFilter === 'performance' || this._currentView === 'performance') {
       this._initPerformanceCharts();
     }
+    if (this._currentSidebarFilter === 'workload') {
+      const capInput = document.getElementById('workload-capacity');
+      if (capInput) {
+        capInput.addEventListener('change', () => {
+          const v = parseFloat(capInput.value);
+          if (v > 0) localStorage.setItem('tasks_capacity_per_week', v);
+          this._reRenderPage();
+        });
+      }
+    }
   },
 
   destroy() {
@@ -1133,6 +1146,9 @@ ASMS.Pages.Tasks = {
     } else if (filter === 'performance') {
       title = '📊 Báo cáo năng suất nhân sự';
       subtitle = 'Đánh giá chi tiết KPIs và năng lực đội ngũ kế toán viên';
+    } else if (filter === 'workload') {
+      title = '⚖️ Cân tải công việc';
+      subtitle = 'Khối lượng việc sắp đến hạn theo từng nhân viên & tuần — phát hiện quá tải trước khi trễ hạn';
     }
 
     // Special View: Project Progress Dashboard
@@ -1143,6 +1159,11 @@ ASMS.Pages.Tasks = {
     // Special View: Employee Performance Dashboard
     if (filter === 'performance' || this._currentView === 'performance') {
       return this._renderPerformanceDashboard(title, subtitle);
+    }
+
+    // Special View: Workload / Capacity Dashboard
+    if (filter === 'workload') {
+      return this._renderWorkloadDashboard(title, subtitle);
     }
 
     // Special View: Single Project with Sections (P2 grouping)
@@ -2780,6 +2801,180 @@ ASMS.Pages.Tasks = {
         </div>
       </div>
     `;
+  },
+
+  // ─── WORKLOAD / CAPACITY DASHBOARD ──────────────────────────────
+
+  // Giờ mặc định theo cấp phức tạp KH khi task chưa nhập giờ ước tính (mục 1 định mức chuẩn xây sau)
+  WORKLOAD_DEFAULT_HOURS: { 1: 2, 2: 4, 3: 8, 4: 16 },
+
+  _capacityPerWeek() {
+    const v = parseFloat(localStorage.getItem('tasks_capacity_per_week'));
+    return v > 0 ? v : 40; // mặc định 8h x 5 ngày
+  },
+
+  // Trọng số khối lượng 1 task (giờ): ưu tiên giờ ước tính; nếu chưa có → suy theo cấp phức tạp KH
+  _taskWorkloadHours(task) {
+    const est = parseFloat(task.estimatedHours);
+    if (est > 0) return est;
+    const cust = task.customerId ? ASMS.Store.getById('customers', task.customerId) : null;
+    const lvl = cust && cust.complexityLevel;
+    return this.WORKLOAD_DEFAULT_HOURS[lvl] || 3; // base 3h khi không có giờ lẫn cấp
+  },
+
+  // Thứ Hai (00:00) của tuần chứa ngày d
+  _weekStart(d) {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    const day = (x.getDay() + 6) % 7; // 0 = thứ Hai
+    x.setDate(x.getDate() - day);
+    return x;
+  },
+
+  _renderWorkloadDashboard(title, subtitle) {
+    const NUM_WEEKS = 6;
+    const cap = this._capacityPerWeek();
+    const employees = ASMS.Store.getAll('employees').filter(e => e.status === 'active');
+    const tasks = ASMS.Store.getAll('tasks').filter(t => !t.parentId && t.status !== 'completed' && t.assigneeId);
+
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const mondayThis = this._weekStart(today);
+    const weekStarts = Array.from({ length: NUM_WEEKS }, (_, i) => {
+      const d = new Date(mondayThis); d.setDate(d.getDate() + i * 7); return d;
+    });
+    const lastWeekEnd = new Date(weekStarts[NUM_WEEKS - 1]); lastWeekEnd.setDate(lastWeekEnd.getDate() + 7);
+
+    const fmtWk = (d) => `${d.getDate()}/${d.getMonth() + 1}`;
+    // Bucket index của 1 task: 'overdue' | 0..NUM_WEEKS-1 | 'later' | 'none'
+    const bucketOf = (t) => {
+      if (!t.dueDate) return 'none';
+      const due = new Date(t.dueDate); due.setHours(0, 0, 0, 0);
+      if (isNaN(due)) return 'none';
+      if (due < today) return 'overdue';
+      if (due >= lastWeekEnd) return 'later';
+      for (let i = NUM_WEEKS - 1; i >= 0; i--) { if (due >= weekStarts[i]) return i; }
+      return 0;
+    };
+
+    // empId -> { overdue, week[i], later, none, total }
+    const grid = {};
+    const blank = () => ({ overdue: 0, weeks: Array(NUM_WEEKS).fill(0), later: 0, none: 0, total: 0 });
+    employees.forEach(e => grid[e.id] = blank());
+    let unassignedToActive = 0;
+    tasks.forEach(t => {
+      const g = grid[t.assigneeId];
+      if (!g) { unassignedToActive++; return; } // task giao cho NV không còn active
+      const h = this._taskWorkloadHours(t);
+      const b = bucketOf(t);
+      if (b === 'overdue') g.overdue += h;
+      else if (b === 'later') g.later += h;
+      else if (b === 'none') g.none += h;
+      else g.weeks[b] += h;
+      g.total += h;
+    });
+
+    // Màu theo mức tải so với năng lực tuần
+    const cellColor = (h) => {
+      if (h <= 0) return 'var(--color-text-tertiary)';
+      const u = h / cap;
+      if (u > 1) return 'var(--color-danger)';
+      if (u >= 0.8) return 'var(--color-warning)';
+      return 'var(--color-success)';
+    };
+    const cellBg = (h) => {
+      if (h <= 0) return 'transparent';
+      const u = h / cap;
+      if (u > 1) return 'rgba(239,68,68,0.14)';
+      if (u >= 0.8) return 'rgba(245,158,11,0.14)';
+      return 'rgba(34,197,94,0.10)';
+    };
+    const hCell = (h, withCap = false) => h > 0
+      ? `<div style="font-weight:700;color:${cellColor(h)};">${Math.round(h)}h${withCap ? `<div style="font-size:0.64rem;font-weight:400;color:var(--color-text-tertiary);">${Math.round(h / cap * 100)}%</div>` : ''}</div>`
+      : `<span style="color:var(--color-text-tertiary);">—</span>`;
+
+    // Tổng quá tải tuần (số ô tuần > năng lực)
+    let overloadCells = 0;
+    employees.forEach(e => grid[e.id].weeks.forEach(h => { if (h > cap) overloadCells++; }));
+    const totalOverdue = employees.reduce((s, e) => s + grid[e.id].overdue, 0);
+
+    const rows = employees.map(emp => {
+      const g = grid[emp.id];
+      return `
+        <tr style="border-bottom:1px solid var(--color-border-light);">
+          <td style="padding:9px 12px;position:sticky;left:0;background:var(--color-card-bg);z-index:1;">
+            <div style="display:flex;align-items:center;gap:8px;white-space:nowrap;">
+              ${ASMS.Utils.getAvatarHtml(emp.avatar, emp.color, 'sm')}
+              <strong style="font-size:0.83rem;">${ASMS.Utils.escapeHtml(emp.fullName)}</strong>
+            </div>
+          </td>
+          <td style="padding:9px 10px;text-align:center;background:${g.overdue > 0 ? 'rgba(239,68,68,0.14)' : 'transparent'};">
+            ${g.overdue > 0 ? `<div style="font-weight:700;color:var(--color-danger);">${Math.round(g.overdue)}h</div>` : '<span style="color:var(--color-text-tertiary);">—</span>'}
+          </td>
+          ${g.weeks.map(h => `<td style="padding:9px 10px;text-align:center;background:${cellBg(h)};">${hCell(h, true)}</td>`).join('')}
+          <td style="padding:9px 10px;text-align:center;">${g.later > 0 ? `${Math.round(g.later)}h` : '<span style="color:var(--color-text-tertiary);">—</span>'}</td>
+          <td style="padding:9px 10px;text-align:center;">${g.none > 0 ? `<span style="color:var(--color-warning);font-weight:600;">${Math.round(g.none)}h</span>` : '<span style="color:var(--color-text-tertiary);">—</span>'}</td>
+          <td style="padding:9px 12px;text-align:center;font-weight:700;">${Math.round(g.total)}h</td>
+        </tr>`;
+    }).join('');
+
+    return `
+      <div class="page-header" style="padding:15px 25px;border-bottom:1px solid var(--color-border);background:var(--color-card-bg);">
+        <h2 style="margin:0;font-size:1.3rem;font-weight:700;display:flex;align-items:center;gap:8px;">
+          <i data-lucide="gauge" style="color:var(--color-warning)"></i> ${title}
+        </h2>
+        <p style="margin:4px 0 0 0;font-size:0.8rem;color:var(--color-text-secondary);">${subtitle}</p>
+      </div>
+
+      <div style="flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:18px;">
+
+        <!-- Controls + summary -->
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+          <div style="display:flex;align-items:center;gap:8px;background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:8px;padding:8px 12px;">
+            <span style="font-size:0.82rem;color:var(--color-text-secondary);">Năng lực mỗi NV/tuần</span>
+            <input type="number" id="workload-capacity" value="${cap}" min="1" max="100" step="1" style="width:64px;padding:4px 6px;border:1px solid var(--color-border);border-radius:5px;background:var(--color-bg);color:var(--color-text);font-size:0.82rem;text-align:center;">
+            <span style="font-size:0.82rem;color:var(--color-text-secondary);">giờ</span>
+          </div>
+          <div class="stat-card stat-card--danger" style="flex:0 0 auto;padding:8px 16px;">
+            <div class="stat-card__value" style="font-size:1.2rem;">${Math.round(totalOverdue)}h</div>
+            <div class="stat-card__label">Khối lượng quá hạn</div>
+          </div>
+          <div class="stat-card stat-card--warning" style="flex:0 0 auto;padding:8px 16px;">
+            <div class="stat-card__value" style="font-size:1.2rem;">${overloadCells}</div>
+            <div class="stat-card__label">Lượt tuần quá tải (>${cap}h)</div>
+          </div>
+        </div>
+
+        <!-- Matrix -->
+        <div class="card" style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:8px;padding:0;overflow:hidden;">
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.8rem;min-width:760px;">
+              <thead>
+                <tr style="background:var(--color-bg-tertiary);color:var(--color-text-secondary);font-size:0.72rem;text-transform:uppercase;">
+                  <th style="padding:10px 12px;text-align:left;position:sticky;left:0;background:var(--color-bg-tertiary);z-index:2;">Nhân sự</th>
+                  <th style="padding:10px 10px;text-align:center;color:var(--color-danger);">Quá hạn</th>
+                  ${weekStarts.map((d, i) => `<th style="padding:10px 10px;text-align:center;">${i === 0 ? 'Tuần này' : 'Tuần ' + fmtWk(d)}<div style="font-size:0.64rem;font-weight:400;text-transform:none;color:var(--color-text-tertiary);">${fmtWk(d)}</div></th>`).join('')}
+                  <th style="padding:10px 10px;text-align:center;">Sau đó</th>
+                  <th style="padding:10px 10px;text-align:center;" title="Việc chưa đặt hạn chót">Chưa hạn</th>
+                  <th style="padding:10px 12px;text-align:center;">Tổng</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows || `<tr><td colspan="${NUM_WEEKS + 5}" style="padding:24px;text-align:center;color:var(--color-text-tertiary);">Chưa có nhân viên hoạt động hoặc chưa có công việc.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Legend / notes -->
+        <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:8px;padding:14px 16px;font-size:0.8rem;color:var(--color-text-secondary);line-height:1.7;">
+          <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
+            <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--color-success);vertical-align:-1px;"></span> Dưới 80% tải</span>
+            <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--color-warning);vertical-align:-1px;"></span> 80–100% (gần đầy)</span>
+            <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--color-danger);vertical-align:-1px;"></span> Quá tải (>100%)</span>
+          </div>
+          <b>Cách tính khối lượng mỗi việc:</b> ưu tiên <i>giờ ước tính</i> của việc; nếu chưa nhập, suy theo <i>cấp phức tạp khách hàng</i> (C1≈2h · C2≈4h · C3≈8h · C4≈16h); nếu vẫn chưa có thì tạm tính 3h. Việc được xếp vào tuần theo <b>hạn chót</b>. → Nhập giờ ước tính &amp; phân hạng khách hàng càng đầy đủ, cân tải càng chính xác.
+        </div>
+      </div>`;
   },
 
   // ─── CHARTS LOGIC ───────────────────────────────────────────────
