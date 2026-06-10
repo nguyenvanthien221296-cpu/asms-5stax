@@ -276,7 +276,7 @@ ASMS.Pages.Guide = {
       id: 'quan-tri-hieu-suat',
       icon: 'gauge', color: '#0ea5e9',
       title: 'Quản trị hiệu suất & chất lượng',
-      desc: 'Phân hạng độ phức tạp khách hàng, chấm điểm chất lượng khi duyệt, đếm số lần trả lại, và cảnh báo leo thang.',
+      desc: 'Phân hạng độ phức tạp khách hàng, chấm điểm chất lượng khi duyệt, đếm số lần trả lại, cảnh báo leo thang, và bảng cân tải công việc.',
       html: `
         <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
 
@@ -339,9 +339,26 @@ ASMS.Pages.Guide = {
             </div>
           </div>
 
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">⑤ Bảng cân tải công việc (capacity)</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead><tr><th style="width:30%;">Nội dung</th><th>Mô tả</th></tr></thead>
+                <tbody>
+                  <tr><td><b>Ở đâu</b></td><td>Quản lý công việc → thanh bên trái mục <b>PHÂN TÍCH</b> → <i>"Cân tải công việc"</i>.</td></tr>
+                  <tr><td><b>Hiển thị</b></td><td>Ma trận <b>nhân viên × tuần</b>: khối lượng việc chưa xong xếp theo hạn chót — cột <i>Quá hạn · 6 tuần tới · Sau đó · Chưa hạn · Tổng</i>.</td></tr>
+                  <tr><td><b>Trọng số 1 việc</b></td><td>Ưu tiên <i>giờ ước tính</i>; nếu chưa nhập → suy theo cấp phức tạp KH (C1≈2h · C2≈4h · C3≈8h · C4≈16h); vẫn chưa có → tạm 3h.</td></tr>
+                  <tr><td><b>Màu ô</b></td><td>So với <b>năng lực/tuần</b> (mặc định 40h, chỉnh trực tiếp trên màn): xanh &lt;80% · cam 80–100% · đỏ quá tải &gt;100%.</td></tr>
+                  <tr><td><b>Dùng để</b></td><td>Nhìn ra ai sắp quá tải tuần tới để <b>san việc trước khi trễ hạn</b> — nhất là cao điểm cuối tháng/quý &amp; mùa BCTC.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div style="padding:12px 16px;background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:10px;color:var(--color-warning);font-size:0.83rem;line-height:1.6;">
             <b>⚠️ Lưu ý</b><br>
             • Các chỉ số chất lượng (điểm duyệt, tỉ lệ trả lại) chỉ tính <b>dữ liệu phát sinh từ khi bật tính năng</b> — việc cũ không có.<br>
+            • Cân tải càng chính xác khi <b>giờ ước tính</b> &amp; <b>phân hạng khách hàng</b> được nhập đầy đủ.<br>
             • <b>Định mức giờ chuẩn</b> theo loại công việc sẽ xây sau, khi đã tích lũy đủ giờ thực tế (actualHours) để đặt mức sát thực tế thay vì áp đặt.
           </div>
         </div>`
