@@ -1305,6 +1305,9 @@ ASMS.Pages.Reports = {
 
     const allEmployees = ASMS.Store.getAll('employees');
     const allProjects  = ASMS.Store.getAll('projects');
+    // Dự án thường trực (retainer) là kho việc định kỳ tự sinh theo KH — loại khỏi ma trận cột & số đếm dự án để không thừa hiển thị
+    const realProjects = allProjects.filter(p => !p.isRetainer);
+    const retainerProjectIds = new Set(allProjects.filter(p => p.isRetainer).map(p => p.id));
     const allTasks     = ASMS.Store.getAll('tasks');
     const parentTasks  = allTasks.filter(t => !t.parentId);
 
@@ -1340,7 +1343,7 @@ ASMS.Pages.Reports = {
       if (t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now) s.overdue++;
       s.estH += t.estimatedHours || 0;
       s.actH += t.actualHours    || 0;
-      if (t.projectId) s.projects.add(t.projectId);
+      if (t.projectId && !retainerProjectIds.has(t.projectId)) s.projects.add(t.projectId);
       // Count history actions
       s.historyActions += (t.history||[]).filter(h => h.userId === (allEmployees.find(e=>e.id===t.assigneeId)?.id)).length;
     });
@@ -1548,7 +1551,7 @@ ASMS.Pages.Reports = {
               <thead style="position:sticky;top:0;background:var(--color-bg-tertiary);z-index:1;">
                 <tr style="color:var(--color-text-secondary);text-transform:uppercase;font-size:0.7rem;">
                   <th style="padding:8px 12px;text-align:left;">Nhân sự</th>
-                  ${allProjects.map(p=>`<th style="padding:8px 12px;text-align:center;min-width:80px;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name.substring(0,12))}${p.name.length>12?'…':''}</th>`).join('')}
+                  ${realProjects.map(p=>`<th style="padding:8px 12px;text-align:center;min-width:80px;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name.substring(0,12))}${p.name.length>12?'…':''}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>
@@ -1560,7 +1563,7 @@ ASMS.Pages.Reports = {
                         <span style="font-weight:600;white-space:nowrap;">${ASMS.Utils.escapeHtml(r.emp.fullName.split(' ').slice(-2).join(' '))}</span>
                       </div>
                     </td>
-                    ${allProjects.map(p => {
+                    ${realProjects.map(p => {
                       const projTasks = tasks.filter(t => t.projectId === p.id && t.assigneeId === r.emp.id);
                       const done = projTasks.filter(t=>t.status==='completed').length;
                       if (projTasks.length === 0) return `<td style="padding:8px 12px;text-align:center;color:var(--color-text-tertiary);">—</td>`;
