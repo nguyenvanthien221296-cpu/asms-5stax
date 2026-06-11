@@ -78,7 +78,7 @@ ASMS.Pages.Tasks = {
           <!-- Projects section -->
           <div>
             <div class="tsb-section-title" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; padding: 0 6px;">
-              <span style="font-size: 0.68rem; font-weight: 700; color: var(--color-text-tertiary); letter-spacing: 0.6px; text-transform: uppercase; white-space:nowrap; overflow:hidden;">DỰ ÁN / CLIENTS</span>
+              <span style="font-size: 0.68rem; font-weight: 700; color: var(--color-text-tertiary); letter-spacing: 0.6px; text-transform: uppercase; white-space:nowrap; overflow:hidden;">DỰ ÁN</span>
               ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--icon btn--ghost" id="btn-add-project" style="width:18px;height:18px;padding:0;flex-shrink:0;" title="Tạo dự án mới">
                 <i data-lucide="plus" style="width:12px;height:12px;"></i>
               </button>` : ''}
@@ -376,6 +376,35 @@ ASMS.Pages.Tasks = {
           color: var(--color-accent);
         }
         .proj-tree-children { margin-top: 1px; }
+        /* ── Folder nhóm danh mục (Khách hàng / Dự án Chung / Nội bộ) ── */
+        .proj-group-label {
+          font-size: 0.7rem;
+          font-weight: 700;
+          letter-spacing: 0.3px;
+          text-transform: uppercase;
+          color: var(--color-text-secondary);
+          cursor: default;
+        }
+        .proj-group-label--cust {
+          font-weight: 600;
+          letter-spacing: 0;
+          text-transform: none;
+          font-size: 0.8rem;
+          color: var(--color-text);
+        }
+        .proj-group-count {
+          flex-shrink: 0;
+          font-size: 0.66rem;
+          font-weight: 600;
+          color: var(--color-text-tertiary);
+          background: var(--color-border-light);
+          border-radius: 9px;
+          padding: 0 7px;
+          line-height: 16px;
+          min-width: 16px;
+          text-align: center;
+        }
+        .tasks-sidebar--compact .proj-group-count { display: none; }
         /* Compact mode: hide actions & chevron text */
         .tasks-sidebar--compact .proj-row-actions { display: none; }
         .tasks-sidebar--compact .proj-chevron-btn { display: none; }
@@ -1056,6 +1085,13 @@ ASMS.Pages.Tasks = {
     localStorage.setItem('tasks_proj_expanded_' + projId, val ? 'true' : 'false');
   },
 
+  // Phân loại dự án → 'client' | 'general' | 'internal'
+  // (suy diễn cho dữ liệu cũ chưa có trường type: có customerId ⇒ client, ngược lại ⇒ general)
+  _projGroupType(proj) {
+    if (proj.type === 'client' || proj.type === 'general' || proj.type === 'internal') return proj.type;
+    return proj.customerId ? 'client' : 'general';
+  },
+
   _renderProjectsSidebarList() {
     // Pha 4: chỉ hiện dự án trong phạm vi được giao
     const projects = (ASMS.Scope && ASMS.Scope.isScoped()) ? ASMS.Scope.visibleProjects() : ASMS.Store.getAll('projects');
@@ -1102,7 +1138,78 @@ ASMS.Pages.Tasks = {
         </div>`;
     };
 
-    return roots.map(p => renderNode(p, 0)).join('');
+    // ── Folder nhóm (id tổng hợp, tái dùng cơ chế chevron expand/collapse) ──
+    const renderFolder = (gid, label, icon, color, indent, count, innerHtml, isCustomer) => {
+      const hasItems = !!innerHtml;
+      const expanded = this._isProjExpanded(gid);
+      return `
+        <div class="proj-tree-node">
+          <div class="proj-tree-row proj-group-row" style="padding-left:${indent}px;">
+            <button class="proj-chevron-btn"
+              data-chevron-proj="${gid}"
+              style="${hasItems ? '' : 'opacity:0.35;pointer-events:none;'}">
+              <i data-lucide="chevron-right" style="width:12px;height:12px;transition:transform 0.15s;${expanded ? 'transform:rotate(90deg)' : ''}"></i>
+            </button>
+            <span class="proj-group-label${isCustomer ? ' proj-group-label--cust' : ''}" style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:5px 4px;">
+              <i data-lucide="${icon}" style="width:14px;height:14px;flex-shrink:0;color:${color};"></i>
+              <span class="tsb-label" style="overflow:hidden;text-overflow:ellipsis;">${ASMS.Utils.escapeHtml(label)}</span>
+              <span class="proj-group-count">${count}</span>
+            </span>
+          </div>
+          <div class="proj-tree-children" data-proj-parent="${gid}" style="display:${expanded ? '' : 'none'};">
+            ${innerHtml || ''}
+          </div>
+        </div>`;
+    };
+
+    // ── Phân loại root theo 3 nhóm ──
+    const clientRoots = [], generalRoots = [], internalRoots = [];
+    roots.forEach(p => {
+      const t = this._projGroupType(p);
+      if (t === 'internal') internalRoots.push(p);
+      else if (t === 'general') generalRoots.push(p);
+      else clientRoots.push(p);
+    });
+
+    // Khách hàng: gom theo customerId; KH không tồn tại ⇒ dồn vào "Dự án Chung"
+    const byCust = new Map();
+    clientRoots.forEach(p => {
+      const cust = p.customerId ? ASMS.Store.getById('customers', p.customerId) : null;
+      if (!cust) { generalRoots.push(p); return; }
+      if (!byCust.has(cust.id)) byCust.set(cust.id, { cust, items: [] });
+      byCust.get(cust.id).items.push(p);
+    });
+
+    // Phân quyền theo nhóm: ẩn cả folder nếu vai trò không có quyền "use" nhóm đó
+    const A = ASMS.Auth;
+    const canUse = obj => !A || !A.canPerform || A.canPerform(obj, 'use');
+
+    const out = [];
+
+    // 1) KHÁCH HÀNG (đối tượng quyền: projects)
+    if (canUse('projects')) {
+      const custFolders = [...byCust.values()]
+        .sort((a, b) => (a.cust.name || '').localeCompare(b.cust.name || '', 'vi'))
+        .map(({ cust, items }) => renderFolder(
+          'cust_' + cust.id, cust.name, 'building', 'var(--color-text-secondary)',
+          22, items.length, items.map(p => renderNode(p, 2)).join(''), true
+        )).join('');
+      out.push(renderFolder('grp_clients', 'Khách hàng', 'users', 'var(--color-accent)', 8, byCust.size, custFolders, false));
+    }
+
+    // 2) DỰ ÁN CHUNG (đối tượng quyền: projects_general)
+    if (canUse('projects_general')) {
+      out.push(renderFolder('grp_general', 'Dự án Chung', 'layout-grid', '#BA7517', 8,
+        generalRoots.length, generalRoots.map(p => renderNode(p, 1)).join(''), false));
+    }
+
+    // 3) NỘI BỘ (đối tượng quyền: projects_internal)
+    if (canUse('projects_internal')) {
+      out.push(renderFolder('grp_internal', 'Nội bộ', 'home', '#0F6E56', 8,
+        internalRoots.length, internalRoots.map(p => renderNode(p, 1)).join(''), false));
+    }
+
+    return out.join('');
   },
 
   _renderMainContent() {
@@ -5718,9 +5825,26 @@ ASMS.Pages.Tasks = {
           <label class="form-label">Mô tả</label>
           <textarea class="form-textarea" id="new-proj-desc" rows="2" placeholder="Mô tả ngắn gọn về dự án..."></textarea>
         </div>
+        ${isChild ? '' : (() => {
+          const A = ASMS.Auth;
+          const canAdd = obj => !A || !A.canPerform || A.canPerform(obj, 'add');
+          const opts = [
+            { v: 'client',   obj: 'projects',          label: 'Khách hàng — gắn 1 khách hàng cụ thể' },
+            { v: 'general',  obj: 'projects_general',  label: 'Dự án Chung — nhiều / không gắn khách hàng' },
+            { v: 'internal', obj: 'projects_internal', label: 'Nội bộ — việc nội bộ, không tính doanh thu' }
+          ].filter(o => canAdd(o.obj));
+          if (!opts.length) return '';
+          return `
+        <div class="form-group">
+          <label class="form-label">Loại dự án <span style="color:red">*</span></label>
+          <select class="form-select" id="new-proj-type">
+            ${opts.map((o, i) => `<option value="${o.v}"${i === 0 ? ' selected' : ''}>${o.label}</option>`).join('')}
+          </select>
+        </div>`;
+        })()}
         <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Khách hàng / Client ${isChild ? '' : '<span style="color:red">*</span>'}</label>
+          <div class="form-group" id="new-proj-cust-group">
+            <label class="form-label">Khách hàng / Client ${isChild ? '' : '<span style="color:red" id="new-proj-cust-req">*</span>'}</label>
             <select class="form-select" id="new-proj-cust">
               <option value="">${isChild ? '— Kế thừa từ dự án cha —' : 'Chọn khách hàng'}</option>
               ${customers.map(c => `<option value="${c.id}" ${isChild && parentProj.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}
@@ -5746,20 +5870,26 @@ ASMS.Pages.Tasks = {
         const description = overlay.querySelector('#new-proj-desc').value.trim();
         let   customerId  = overlay.querySelector('#new-proj-cust').value;
         const managerId   = overlay.querySelector('#new-proj-manager').value;
+        // Loại dự án — dự án con kế thừa từ cha; select có thể vắng nếu thiếu quyền add
+        const typeEl      = overlay.querySelector('#new-proj-type');
+        const type        = isChild ? this._projGroupType(parentProj)
+                                     : (typeEl ? (typeEl.value || 'client') : 'client');
 
         if (!name) {
           ASMS.Utils.showNotification('Vui lòng nhập tên dự án', 'warning');
           return;
         }
-        // Inherit parent customerId if not selected
-        if (!customerId && parentProj) customerId = parentProj.customerId || '';
-        if (!customerId && !isChild) {
-          ASMS.Utils.showNotification('Vui lòng chọn khách hàng', 'warning');
+        // Dự án Chung / Nội bộ không gắn khách hàng cố định
+        if (type !== 'client') customerId = '';
+        // Inherit parent customerId if not selected (chỉ với dự án con loại khách hàng)
+        if (!customerId && parentProj && type === 'client') customerId = parentProj.customerId || '';
+        if (type === 'client' && !customerId && !isChild) {
+          ASMS.Utils.showNotification('Dự án loại "Khách hàng" cần chọn khách hàng', 'warning');
           return;
         }
 
         const newProj = ASMS.Store.add('projects', {
-          name, description, customerId, managerId: managerId || null,
+          name, description, type, customerId: customerId || null, managerId: managerId || null,
           parentId: parentId || null, status: 'active'
         });
 
@@ -5778,8 +5908,22 @@ ASMS.Pages.Tasks = {
     });
 
     modal.show();
-    // Trigger lucide inside modal
-    setTimeout(() => { if (window.lucide) lucide.createIcons(); }, 50);
+    // Trigger lucide inside modal + toggle trường khách hàng theo loại dự án
+    setTimeout(() => {
+      if (window.lucide) lucide.createIcons();
+      const typeSel  = document.getElementById('new-proj-type');
+      const custGrp  = document.getElementById('new-proj-cust-group');
+      const custReq  = document.getElementById('new-proj-cust-req');
+      if (typeSel && custGrp) {
+        const sync = () => {
+          const isClient = typeSel.value === 'client';
+          custGrp.style.display = isClient ? '' : 'none';
+          if (custReq) custReq.style.display = isClient ? '' : 'none';
+        };
+        typeSel.addEventListener('change', sync);
+        sync();
+      }
+    }, 50);
   },
 
   // ─── ADD/EDIT TASK STANDARD CRUD MODALS ──────────────────────────
@@ -7134,7 +7278,8 @@ ASMS.Pages.Tasks = {
           if (!proj) {
             proj = ASMS.Store.add('projects', {
               name: projName,
-              customerId: customerId,
+              type: customerId ? 'client' : 'general',
+              customerId: customerId || null,
               managerId: user.employeeId,
               status: 'active',
               description: 'Dự án tự động tạo từ file Excel nhập hàng loạt'

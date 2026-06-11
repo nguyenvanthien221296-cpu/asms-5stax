@@ -143,6 +143,43 @@ ASMS.TaxCalendar = (() => {
     });
   }
 
+  // ─── Dự án thường trực (retainer) theo khách hàng ───────────
+  // Việc định kỳ của 1 KH dồn vào đây → nằm trong nhóm "Khách hàng" của sidebar.
+  // Tạo 1 lần/khách hàng (cờ isRetainer), tái dùng cho mọi kỳ sau.
+  function getOrCreateRetainerProject(customerId) {
+    if (!customerId) return null;
+    let proj = ASMS.Store.getAll('projects')
+      .find(p => p.customerId === customerId && p.isRetainer && !p.parentId);
+    if (!proj) {
+      const cust = ASMS.Store.getById('customers', customerId);
+      proj = ASMS.Store.add('projects', {
+        name: `Dịch vụ định kỳ — ${cust ? cust.name : customerId}`,
+        description: 'Dự án thường trực: tập hợp công việc định kỳ (kê khai/nộp thuế…) tự sinh cho khách hàng này.',
+        type: 'client',
+        isRetainer: true,
+        customerId,
+        managerId: null,
+        status: 'active'
+      });
+    }
+    return proj ? proj.id : null;
+  }
+
+  // Section chuẩn trong dự án thường trực để gom việc định kỳ cho gọn view.
+  function getOrCreateRetainerSection(projectId) {
+    if (!projectId) return null;
+    let sec = ASMS.Store.getAll('sections')
+      .find(s => s.projectId === projectId && s.isRecurringBucket);
+    if (!sec) {
+      const order = ASMS.Store.getAll('sections').filter(s => s.projectId === projectId).length + 1;
+      sec = ASMS.Store.add('sections', {
+        projectId, name: 'Nghĩa vụ thuế định kỳ', isRecurringBucket: true,
+        order, color: '#0ea5e9', collapsed: false
+      });
+    }
+    return sec ? sec.id : null;
+  }
+
   // ─── Tự sinh công việc cho 1 deadline ───────────────────────
   function createTaskForDeadline(d, assigneeId, creatorId) {
     const existing = getFiling(d);
@@ -150,10 +187,15 @@ ASMS.TaxCalendar = (() => {
       return existing.taskId; // đã có việc
     }
     const type = getType(d.typeId);
+    // Định tuyến vào dự án thường trực của khách hàng (folder "Khách hàng")
+    const projectId = getOrCreateRetainerProject(d.customerId);
+    const sectionId = projectId ? getOrCreateRetainerSection(projectId) : null;
     const task = ASMS.Store.add('tasks', {
       title: `${d.typeName} · ${d.periodLabel} · ${d.customerName}`,
       description: `Thực hiện ${d.typeName} kỳ ${d.periodLabel} cho ${d.customerName}.\nHạn nộp: ${ASMS.Utils.formatDate(d.dueDate)}.`,
       customerId: d.customerId,
+      projectId: projectId || null,
+      sectionId: sectionId || null,
       assigneeId: assigneeId || null,
       creatorId: creatorId || null,
       approverId: null,

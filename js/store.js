@@ -338,11 +338,14 @@ ASMS.Store = (() => {
     ];
 
     // Projects (Lark Space logical grouping)
+    // type: 'client' (gắn 1 khách hàng) · 'general' (Dự án Chung, nhiều/không KH) · 'internal' (Nội bộ, không gắn KH)
     data.projects = [
-      { id: 'PRO-001', name: 'Kê khai Thuế Quý 2 - 2026', description: 'Chiến dịch kê khai quyết toán thuế các loại cho quý 2/2026', managerId: 'NV-001', customerId: 'KH-001', status: 'active', createdAt: daysAgo(30) },
-      { id: 'PRO-002', name: 'Quyết toán BCTC Năm 2025', description: 'Thực hiện đối chiếu sổ sách và kết chuyển BCTC năm trước', managerId: 'NV-001', customerId: 'KH-002', status: 'active', createdAt: daysAgo(45) },
-      { id: 'PRO-003', name: 'Hồ sơ Hoàn Thuế GTGT Xây Dựng', description: 'Lập và theo dõi phê duyệt hồ sơ hoàn thuế giá trị gia tăng các công trình', managerId: 'NV-001', customerId: 'KH-004', status: 'active', createdAt: daysAgo(20) },
-      { id: 'PRO-004', name: 'Dịch vụ Kế toán Nội bộ', description: 'Hỗ trợ nghiệp vụ và rà soát sổ sách hàng ngày cho khách hàng lớn', managerId: 'NV-002', customerId: 'KH-006', status: 'active', createdAt: daysAgo(10) }
+      { id: 'PRO-001', name: 'Kê khai Thuế Quý 2 - 2026', description: 'Chiến dịch kê khai quyết toán thuế các loại cho quý 2/2026', type: 'client', managerId: 'NV-001', customerId: 'KH-001', status: 'active', createdAt: daysAgo(30) },
+      { id: 'PRO-002', name: 'Quyết toán BCTC Năm 2025', description: 'Thực hiện đối chiếu sổ sách và kết chuyển BCTC năm trước', type: 'client', managerId: 'NV-001', customerId: 'KH-002', status: 'active', createdAt: daysAgo(45) },
+      { id: 'PRO-003', name: 'Hồ sơ Hoàn Thuế GTGT Xây Dựng', description: 'Lập và theo dõi phê duyệt hồ sơ hoàn thuế giá trị gia tăng các công trình', type: 'client', managerId: 'NV-001', customerId: 'KH-004', status: 'active', createdAt: daysAgo(20) },
+      { id: 'PRO-004', name: 'Dịch vụ Kế toán Nội bộ', description: 'Hỗ trợ nghiệp vụ và rà soát sổ sách hàng ngày cho khách hàng lớn', type: 'client', managerId: 'NV-002', customerId: 'KH-006', status: 'active', createdAt: daysAgo(10) },
+      { id: 'PRO-005', name: 'Kê khai VAT Tháng 6/2026', description: 'Đợt kê khai VAT định kỳ tháng 6 cho nhiều khách hàng — khách hàng đọc theo từng công việc', type: 'general', managerId: 'NV-001', customerId: null, status: 'active', createdAt: daysAgo(8) },
+      { id: 'PRO-006', name: 'Phát triển phần mềm nội bộ', description: 'Công việc nội bộ: cải tiến quy trình & phần mềm quản trị — không tính vào doanh thu khách hàng', type: 'internal', managerId: 'NV-002', customerId: null, status: 'active', createdAt: daysAgo(5) }
     ];
 
     // Employees (with currentSalaryDetailId reference)

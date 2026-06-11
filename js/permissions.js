@@ -59,8 +59,10 @@ ASMS.Permissions = (() => {
     { id: 'risks',            name: 'Rủi ro khách hàng',     group: 'management', module: 'customers',  ops: ['use','add','edit','delete','export'] },
     { id: 'tasks',            name: 'Công việc',             group: 'management', module: 'operations', ops: ['use','add','edit','delete','export','approve'] },
     { id: 'sections',         name: 'Nhóm / phân đoạn việc', group: 'management', module: 'operations', ops: ['use','add','edit','delete'] },
-    { id: 'projects',         name: 'Dự án',                 group: 'management', module: 'operations', ops: ['use','add','edit','delete','export'] },
-    { id: 'projectTemplates', name: 'Dự án mẫu',             group: 'management', module: 'operations', ops: ['use','add','edit','delete'] },
+    { id: 'projects',          name: 'Dự án Khách hàng',     group: 'management', module: 'operations', ops: ['use','add','edit','delete','export'] },
+    { id: 'projects_general',  name: 'Dự án Chung',          group: 'management', module: 'operations', ops: ['use','add','edit','delete','export'] },
+    { id: 'projects_internal', name: 'Dự án Nội bộ',         group: 'management', module: 'operations', ops: ['use','add','edit','delete','export'] },
+    { id: 'projectTemplates',  name: 'Dự án mẫu',            group: 'management', module: 'operations', ops: ['use','add','edit','delete'] },
     // Thuế
     { id: 'taxObligationTypes',   name: 'Loại nghĩa vụ thuế',     group: 'tax', module: 'tax', ops: ['use','add','edit','delete','config'] },
     { id: 'taxObligationConfigs', name: 'Cấu hình nghĩa vụ thuế', group: 'tax', module: 'tax', ops: ['use','add','edit','delete','config'] },
@@ -223,7 +225,17 @@ ASMS.Permissions = (() => {
 
   // grants hiệu lực của 1 định nghĩa vai trò (ưu tiên grants mới, fallback cũ)
   function grantsOfRole(def) {
-    if (def && def.grants && Object.keys(def.grants).length) return def.grants;
+    if (def && def.grants && Object.keys(def.grants).length) {
+      const g = { ...def.grants };
+      // Tương thích ngược: vai trò lưu TRƯỚC khi tách 'projects' thành 3 nhóm
+      // (chưa có khóa mới) thì 2 nhóm mới kế thừa nguyên quyền của 'projects'.
+      // Dùng kiểm tra 'in' để KHÔNG ghi đè khi admin đã khai báo riêng (kể cả tắt hết).
+      if (g.projects) {
+        if (!('projects_general'  in g)) g.projects_general  = { ...g.projects };
+        if (!('projects_internal' in g)) g.projects_internal = { ...g.projects };
+      }
+      return g;
+    }
     return grantsFromLegacy(def || {});
   }
 

@@ -1070,21 +1070,43 @@ ASMS.Pages.Reports = {
       .sort((a, b) => (b.year*100+b.month) - (a.year*100+a.month));
     const _latestAlloc = _allAllocs[0] || null;
 
-    const projRevenue = allProjects.map(p => {
-      const cust = allCustomers.find(c => c.id === p.customerId);
-      const projInv = invoices.filter(i => i.customerId === p.customerId && i.status === 'paid');
-      const progress = (() => {
-        const pt = allTasks.filter(t => t.projectId === p.id);
-        return pt.length > 0 ? Math.round(pt.reduce((s,t)=>s+(t.progress||0),0)/pt.length) : 0;
-      })();
-      const isOverdue = p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now;
-      const revenue   = projInv.reduce((s,i)=>s+(i.amount||0),0);
-      const allocEntry = _latestAlloc?.allocations?.find(a => a.projectId === p.id);
-      const laborCost  = allocEntry?.amount || 0;
-      const profit     = revenue - laborCost;
-      const margin     = revenue > 0 ? Math.round(profit / revenue * 100) : null;
-      return { ...p, custName: cust?.name||'—', revenue, progress, isOverdue, laborCost, profit, margin };
-    }).sort((a,b) => b.revenue - a.revenue);
+    // Doanh thu là theo KHÁCH HÀNG (hóa đơn). 1 KH có thể có NHIỀU dự án (dự án
+    // khách hàng + dự án thường trực sinh từ việc định kỳ) ⇒ để KHÔNG đếm trùng,
+    // mỗi KH chỉ hiện 1 dòng tại dự án ĐẠI DIỆN (ưu tiên không-thường-trực, nhiều
+    // việc nhất); doanh thu = trọn của KH, CP lương = tổng phân bổ MỌI dự án của KH.
+    // Dự án Nội bộ / Chung (không gắn KH) là cost-center, không vào bảng doanh thu này.
+    const custPaidRev = {};
+    invoices.filter(i => i.status === 'paid').forEach(i => {
+      if (i.customerId) custPaidRev[i.customerId] = (custPaidRev[i.customerId] || 0) + (i.amount || 0);
+    });
+    const taskCountByProj = {};
+    allTasks.forEach(t => { if (t.projectId) taskCountByProj[t.projectId] = (taskCountByProj[t.projectId] || 0) + 1; });
+    const repByCust = {}; // customerId -> { pid, score }
+    allProjects.forEach(p => {
+      if (!p.customerId) return;
+      const score = (taskCountByProj[p.id] || 0) + (p.isRetainer ? 0 : 1e6);
+      const cur = repByCust[p.customerId];
+      if (!cur || score > cur.score) repByCust[p.customerId] = { pid: p.id, score };
+    });
+    const laborByProj = {};
+    (_latestAlloc?.allocations || []).forEach(a => { laborByProj[a.projectId] = (laborByProj[a.projectId] || 0) + (a.amount || 0); });
+
+    const projRevenue = allProjects
+      .filter(p => p.customerId && repByCust[p.customerId] && repByCust[p.customerId].pid === p.id)
+      .map(p => {
+        const cust = allCustomers.find(c => c.id === p.customerId);
+        const custProjIds = allProjects.filter(x => x.customerId === p.customerId).map(x => x.id);
+        const progress = (() => {
+          const pt = allTasks.filter(t => custProjIds.includes(t.projectId));
+          return pt.length > 0 ? Math.round(pt.reduce((s,t)=>s+(t.progress||0),0)/pt.length) : 0;
+        })();
+        const isOverdue = p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now;
+        const revenue   = custPaidRev[p.customerId] || 0;
+        const laborCost = custProjIds.reduce((s, id) => s + (laborByProj[id] || 0), 0);
+        const profit    = revenue - laborCost;
+        const margin    = revenue > 0 ? Math.round(profit / revenue * 100) : null;
+        return { ...p, custName: cust?.name||'—', revenue, progress, isOverdue, laborCost, profit, margin };
+      }).sort((a,b) => b.revenue - a.revenue);
 
     // ── Phân bổ loại dịch vụ ──────────────────────────────────
     const svcCount = {};
