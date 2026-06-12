@@ -5931,11 +5931,22 @@ ASMS.Pages.Tasks = {
   _showTaskModal(taskId) {
     const isEdit = !!taskId;
     const task = isEdit ? ASMS.Store.getById('tasks', taskId) : {};
-    
+
     const employees = ASMS.Store.getAll('employees');
     const customers = ASMS.Store.getAll('customers');
     const projects = ASMS.Store.getAll('projects');
     const user = ASMS.Auth.getCurrentUser();
+
+    // Khi tạo task TỪ TRONG một dự án → mặc định điền sẵn dự án + khách hàng của dự án đó
+    let ctxProjId = null, ctxCustId = null;
+    if (!isEdit && this._currentSidebarFilter && this._currentSidebarFilter.startsWith('project_')) {
+      ctxProjId = this._currentSidebarFilter.replace('project_', '');
+      const ctxProj = ASMS.Store.getById('projects', ctxProjId);
+      if (ctxProj) ctxCustId = ctxProj.customerId || null;
+      else ctxProjId = null;
+    }
+    const effCustId = isEdit ? task.customerId : ctxCustId;
+    const effProjId = isEdit ? task.projectId : ctxProjId;
 
     const categories = ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC', 'Tư vấn thuế', 'Hoàn thuế GTGT', 'Khác'];
     const today = new Date().toISOString().split('T')[0];
@@ -5965,14 +5976,14 @@ ASMS.Pages.Tasks = {
             <label class="form-label">Khách hàng</label>
             <select class="form-select" id="crud-task-cust">
               <option value="">Chọn khách hàng</option>
-              ${customers.map(c => `<option value="${c.id}" ${task.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}
+              ${customers.map(c => `<option value="${c.id}" ${effCustId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.companyName || c.name || c.id)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Thuộc Dự án (Lark Space)</label>
             <select class="form-select" id="crud-task-proj">
               <option value="">Không có</option>
-              ${projects.map(p => `<option value="${p.id}" ${task.projectId === p.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(p.name)}</option>`).join('')}
+              ${projects.map(p => `<option value="${p.id}" ${effProjId === p.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(p.name)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -6179,6 +6190,16 @@ ASMS.Pages.Tasks = {
     });
 
     modal.show();
+
+    // Đổi Dự án trong modal → tự điền lại Khách hàng theo dự án đó (nếu dự án có gắn KH)
+    const projSel = document.getElementById('crud-task-proj');
+    const custSel = document.getElementById('crud-task-cust');
+    if (projSel && custSel) {
+      projSel.addEventListener('change', () => {
+        const proj = projSel.value ? ASMS.Store.getById('projects', projSel.value) : null;
+        if (proj && proj.customerId) custSel.value = proj.customerId;
+      });
+    }
   },
 
   // ─── PROJECT REPORT MODAL ────────────────────────────────────────
