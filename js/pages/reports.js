@@ -660,31 +660,100 @@ ASMS.Pages.Reports = {
   // ============ CUSTOMER REPORT ============
   // ── Customer report helpers (thời gian xử lý & lãi/lỗ dự án) ──
 
+  // Chi phí được coi là LƯƠNG (đã có trong PCA) — để loại khỏi overhead, tránh đếm trùng.
+  _isLaborExpense(e) { return /lương|bhxh|thưởng|phúc lợi|bảo hiểm/i.test(e.category || ''); },
+
+  // Ma trận GIỜ THỰC TẾ theo (loại việc × cấp phức tạp KH) — chuẩn bị dữ liệu cho ĐỊNH MỨC GIỜ CHUẨN.
+  // Lấy TB giờ thực tế của các công việc ĐÃ HOÀN THÀNH (actualHours > 0). Càng nhiều dữ liệu, định mức càng sát.
+  _renderStandardHoursMatrix() {
+    const customers = ASMS.Store.getAll('customers');
+    const custLvl = {};
+    customers.forEach(c => { custLvl[c.id] = c.complexityLevel || 0; });
+    const LEVELS = [1, 2, 3, 4, 0]; // 0 = chưa phân hạng
+    const lvlLabel = { 1: 'C1', 2: 'C2', 3: 'C3', 4: 'C4', 0: 'Chưa PH' };
+
+    const matrix = {}; // serviceType -> level -> { sum, count }
+    let grand = 0;
+    ASMS.Store.getAll('tasks')
+      .filter(t => !t.parentId && t.status === 'completed' && (t.actualHours || 0) > 0)
+      .forEach(t => {
+        const svc = t.serviceType || 'Khác';
+        const lvl = t.customerId ? (custLvl[t.customerId] || 0) : 0;
+        matrix[svc] = matrix[svc] || {};
+        matrix[svc][lvl] = matrix[svc][lvl] || { sum: 0, count: 0 };
+        matrix[svc][lvl].sum += t.actualHours;
+        matrix[svc][lvl].count++;
+        grand++;
+      });
+
+    const svcs = Object.keys(matrix).sort((a, b) => a.localeCompare(b, 'vi'));
+    const cell = (m) => m && m.count > 0
+      ? `<strong>${(m.sum / m.count).toFixed(1)}h</strong><div style="font-size:0.66rem;color:var(--color-text-tertiary);">${m.count} việc</div>`
+      : '<span style="color:var(--color-text-tertiary);">—</span>';
+
+    return `
+      <h4 style="margin:32px 0 6px;"><i data-lucide="ruler" style="width:18px;height:18px;vertical-align:middle;"></i> Giờ thực tế theo loại việc × độ phức tạp KH <span style="font-size:0.72rem;font-weight:400;color:var(--color-text-tertiary);">(chuẩn bị định mức giờ chuẩn)</span></h4>
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">Trung bình <strong>giờ thực tế</strong> của các công việc đã hoàn thành, theo loại việc và cấp phức tạp khách hàng. Đây là dữ liệu nền để sau này đặt <strong>định mức giờ chuẩn</strong> sát thực tế thay vì áp đặt. Càng nhiều việc hoàn thành (có nhập giờ thực tế), con số càng đáng tin.</p>
+      ${grand === 0 ? `
+        <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="ruler"></i></div><div class="empty-state__title">Chưa có công việc hoàn thành kèm giờ thực tế</div><div class="empty-state__text">Số liệu sẽ tích lũy dần khi nhân viên hoàn thành việc & nhập giờ thực tế.</div></div>` : `
+        <div class="table-container">
+          <table class="data-table" style="font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th>Loại việc</th>
+                ${LEVELS.map(l => `<th style="text-align:center;">${lvlLabel[l]}</th>`).join('')}
+                <th style="text-align:center;">TB chung</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${svcs.map(svc => {
+                const row = matrix[svc];
+                const all = LEVELS.reduce((acc, l) => { const m = row[l]; if (m) { acc.sum += m.sum; acc.count += m.count; } return acc; }, { sum: 0, count: 0 });
+                return `
+                  <tr>
+                    <td><strong>${ASMS.Utils.escapeHtml(svc)}</strong></td>
+                    ${LEVELS.map(l => `<td style="text-align:center;">${cell(row[l])}</td>`).join('')}
+                    <td style="text-align:center;background:var(--color-bg-tertiary);">${all.count > 0 ? `<strong>${(all.sum / all.count).toFixed(1)}h</strong><div style="font-size:0.66rem;color:var(--color-text-tertiary);">${all.count} việc</div>` : '—'}</td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`}`;
+  },
+
   // P&L theo dự án dựa trên PCA (chuẩn "cách ②" — nguồn duy nhất cho lợi nhuận dự án):
-  // • Chi phí = lương phân bổ (gross + phúc lợi) từ bảng projectCostAllocations,
-  //   CỘNG DỒN mọi kỳ PCA nằm trong [from,to] (sửa lỗi lệch kỳ — không chỉ lấy 1 tháng).
-  // • Doanh thu KH (hóa đơn đã thu) chia về TỪNG dự án theo tỉ lệ chi phí (per-project thật).
+  // • Chi phí lương = lương phân bổ (gross + phúc lợi) từ projectCostAllocations, CỘNG DỒN mọi kỳ PCA trong [from,to].
+  // • Chi phí chung (overhead) = các khoản chi KHÔNG phải lương, hấp thụ vào dự án theo tỉ lệ chi phí lương.
+  // • Doanh thu KH (hóa đơn đã thu) chia về TỪNG dự án theo tỉ lệ chi phí lương (per-project thật).
+  // • Lợi nhuận = Doanh thu − Lương − Overhead (lợi nhuận ròng theo dự án).
   // from/to dạng 'YYYY-MM-DD' (rỗng = toàn thời gian). Trả về 1 dòng / mỗi dự án khách hàng.
   _projectPnlFromPCA(from, to) {
     const projects  = ASMS.Store.getAll('projects');
     const customers = ASMS.Store.getAll('customers');
     const invoices  = ASMS.Store.getAll('invoices');
+    const expenses  = ASMS.Store.getAll('expenses');
     const tasks     = ASMS.Store.getAll('tasks').filter(t => !t.parentId);
 
     const ymOf = (s) => s ? (parseInt(s.slice(0, 4)) * 12 + parseInt(s.slice(5, 7))) : null;
     const fromYM = ymOf(from), toYM = ymOf(to);
+    const inRange = (d) => (!from || (d && d >= from)) && (!to || (d && d <= to + 'T23:59:59'));
 
     // 1) Chi phí lương theo dự án — cộng dồn các kỳ PCA trong khoảng
     const laborByProj = {};
+    let totalLaborAll = 0;
     ASMS.Store.getAll('projectCostAllocations').forEach(rec => {
       const ym = (rec.year || 0) * 12 + (rec.month || 0);
       if (fromYM && ym < fromYM) return;
       if (toYM && ym > toYM) return;
-      (rec.allocations || []).forEach(a => { laborByProj[a.projectId] = (laborByProj[a.projectId] || 0) + (a.amount || 0); });
+      (rec.allocations || []).forEach(a => { laborByProj[a.projectId] = (laborByProj[a.projectId] || 0) + (a.amount || 0); totalLaborAll += (a.amount || 0); });
     });
 
+    // 1b) Tổng overhead trong kỳ (chi phí KHÔNG phải lương) — hấp thụ theo tỉ lệ chi phí lương
+    const totalOverhead = expenses
+      .filter(e => !this._isLaborExpense(e) && inRange(e.date || e.createdAt || ''))
+      .reduce((s, e) => s + (e.amount || 0), 0);
+
     // 2) Doanh thu đã thu theo KH trong kỳ (ưu tiên ngày thanh toán thực tế)
-    const inRange = (d) => (!from || (d && d >= from)) && (!to || (d && d <= to + 'T23:59:59'));
     const custPaidRev = {};
     invoices.filter(i => i.status === 'paid' && i.customerId).forEach(i => {
       const d = i.paidDate || i.date || i.issueDate || i.createdAt || '';
@@ -703,31 +772,34 @@ ASMS.Pages.Reports = {
       if (!cur || score > cur.score) repByCust[p.customerId] = { pid: p.id, score };
     });
 
-    // 4) Tổng chi phí theo KH (mẫu số để chia doanh thu theo tỉ lệ chi phí)
+    // 4) Tổng chi phí lương theo KH (mẫu số để chia doanh thu theo tỉ lệ chi phí)
     const custTotalLabor = {};
     projects.forEach(p => { if (p.customerId) custTotalLabor[p.customerId] = (custTotalLabor[p.customerId] || 0) + (laborByProj[p.id] || 0); });
 
-    // 5) Mỗi dự án khách hàng → 1 dòng P&L
+    // 5) Mỗi dự án khách hàng → 1 dòng P&L (doanh thu, lương, overhead, lợi nhuận ròng)
     const rows = [];
     const now = new Date();
     projects.filter(p => p.customerId).forEach(p => {
-      const cost    = laborByProj[p.id] || 0;
-      const custRev = custPaidRev[p.customerId] || 0;
-      const totLab  = custTotalLabor[p.customerId] || 0;
+      const labor    = laborByProj[p.id] || 0;
+      const overhead = totalLaborAll > 0 ? Math.round(totalOverhead * labor / totalLaborAll) : 0; // hấp thụ theo tỉ lệ lương
+      const custRev  = custPaidRev[p.customerId] || 0;
+      const totLab   = custTotalLabor[p.customerId] || 0;
       let revenue;
-      if (totLab > 0) revenue = Math.round(custRev * cost / totLab);            // chia theo tỉ lệ chi phí
+      if (totLab > 0) revenue = Math.round(custRev * labor / totLab);            // chia theo tỉ lệ chi phí lương
       else revenue = (repByCust[p.customerId] && repByCust[p.customerId].pid === p.id) ? custRev : 0; // fallback: chưa có PCA → dồn dự án đại diện
-      if (revenue === 0 && cost === 0) return;                                   // bỏ dự án không phát sinh
+      if (revenue === 0 && labor === 0) return;                                   // bỏ dự án không phát sinh
       const projTasks = tasks.filter(t => t.projectId === p.id);
       const hours = projTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
       const progress = projTasks.length ? Math.round(projTasks.reduce((s, t) => s + (t.progress || 0), 0) / projTasks.length) : 0;
       const cust = customers.find(c => c.id === p.customerId);
+      const cost = labor + overhead;
       const profit = revenue - cost;
       rows.push({
         projectId: p.id, projectName: p.name || p.id,
+        customerId: p.customerId,
         customerName: cust ? (cust.companyName || cust.name || cust.id) : '—',
         hours, taskCount: projTasks.length,
-        revenue, cost, profit,
+        revenue, labor, overhead, cost, profit,
         margin: revenue > 0 ? Math.round(profit / revenue * 100) : 0,
         progress, status: p.status,
         isOverdue: p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now
@@ -766,15 +838,18 @@ ASMS.Pages.Reports = {
     const employees = ASMS.Store.getAll('employees');
     const allProjects = ASMS.Store.getAll('projects');
 
-    // Revenue per customer
+    // P&L theo dự án (chuẩn PCA, toàn bộ thời gian) — dùng chung cho bảng KH lẫn bảng dự án
+    const pnlAll = this._projectPnlFromPCA('', '');
+    // Chi phí theo KH = tổng (lương + overhead) các dự án của KH đó
+    const costByCust = {};
+    pnlAll.forEach(r => { costByCust[r.customerId] = (costByCust[r.customerId] || 0) + r.cost; });
+
+    // Revenue + cost (PCA) per customer
     const custData = customers.map(c => {
       const custInvoices = invoices.filter(i => i.customerId === c.id);
       const totalRevenue = custInvoices.filter(i => i.status === 'paid').reduce((s, i) => s + i.amount, 0);
       const pendingRevenue = custInvoices.filter(i => i.status !== 'paid').reduce((s, i) => s + i.amount, 0);
-      // Estimate cost: proportional to monthly fee ratio
-      const totalFees = customers.reduce((s, cu) => s + cu.monthlyFee, 0);
-      const totalExpense = expenses.reduce((s, e) => s + e.amount, 0);
-      const estCost = totalFees > 0 ? Math.round(totalExpense * (c.monthlyFee / totalFees)) : 0;
+      const estCost = costByCust[c.id] || 0;   // chi phí thật từ PCA (lương + overhead), không còn chia theo phí
       const profit = totalRevenue - estCost;
 
       return {
@@ -800,8 +875,8 @@ ASMS.Pages.Reports = {
       return { id: c.id, name: c.companyName || c.name || c.id, tasks, sumEst, sumAct, onTime, doneCount };
     }).filter(c => c.tasks.length > 0);
 
-    // ── Lãi/Lỗ theo dự án (chuẩn PCA, toàn bộ thời gian) — lỗ lên đầu để dễ nhận diện ──
-    const pnlRows = this._projectPnlFromPCA('', '').sort((a, b) => a.profit - b.profit);
+    // ── Lãi/Lỗ theo dự án (dùng lại pnlAll) — lỗ lên đầu để dễ nhận diện ──
+    const pnlRows = [...pnlAll].sort((a, b) => a.profit - b.profit);
     this._customerReportCache = { custData, timeData, pnlRows };
 
     const fmtH = h => (Math.round((h || 0) * 10) / 10) + 'h';
@@ -818,8 +893,8 @@ ASMS.Pages.Reports = {
               <th style="text-align:right;">Phí/tháng</th>
               <th style="text-align:right;">Doanh thu đã thu</th>
               <th style="text-align:right;">Còn phải thu</th>
-              <th style="text-align:right;">Chi phí ước tính</th>
-              <th style="text-align:right;">Lợi nhuận</th>
+              <th style="text-align:right;" title="Lương phân bổ (PCA) + chi phí chung của các dự án của KH">Chi phí (Lương+Chung)</th>
+              <th style="text-align:right;">Lợi nhuận ròng</th>
               <th style="text-align:center;">Biên LN</th>
             </tr>
           </thead>
@@ -895,7 +970,7 @@ ASMS.Pages.Reports = {
 
       <!-- 📊 Lãi/Lỗ theo dự án -->
       <h4 style="margin:32px 0 6px;"><i data-lucide="scale" style="width:18px;height:18px;vertical-align:middle;"></i> Lãi/Lỗ theo dự án</h4>
-      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">Lợi nhuận theo dự án (toàn bộ thời gian). <strong>Chi phí = lương phân bổ (PCA)</strong> — gross + phúc lợi, cộng dồn các kỳ đã tính lương. <strong>Doanh thu khách hàng được chia về từng dự án theo tỉ lệ chi phí.</strong> Cần đã chạy "Tính lương &amp; Phân bổ" thì cột chi phí mới có số.</p>
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">Lợi nhuận RÒNG theo dự án (toàn bộ thời gian). <strong>CP Lương = lương phân bổ PCA</strong> (gross + phúc lợi, cộng dồn các kỳ). <strong>CP Chung = chi phí gián tiếp</strong> (thuê VP, phần mềm, điện nước… không phải lương) hấp thụ theo tỉ lệ lương. <strong>Doanh thu chia về dự án theo tỉ lệ lương.</strong> Cần đã chạy "Tính lương &amp; Phân bổ".</p>
       ${pnlRows.length === 0 ? `
         <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="scale"></i></div><div class="empty-state__title">Chưa có dữ liệu dự án</div></div>` : `
         <div class="table-container">
@@ -904,9 +979,10 @@ ASMS.Pages.Reports = {
               <tr>
                 <th>Dự án</th><th>Khách hàng</th>
                 <th style="text-align:right;">Giờ công</th>
-                <th style="text-align:right;">Doanh thu phân bổ</th>
-                <th style="text-align:right;">Chi phí nhân công</th>
-                <th style="text-align:right;">Lợi nhuận</th>
+                <th style="text-align:right;">Doanh thu</th>
+                <th style="text-align:right;">CP Lương</th>
+                <th style="text-align:right;">CP Chung</th>
+                <th style="text-align:right;">Lợi nhuận ròng</th>
                 <th style="text-align:center;">Biên LN</th>
                 <th style="text-align:center;">Kết quả</th>
               </tr>
@@ -918,7 +994,8 @@ ASMS.Pages.Reports = {
                   <td style="color:var(--color-text-secondary);">${ASMS.Utils.escapeHtml(r.customerName)}</td>
                   <td style="text-align:right;">${fmtH(r.hours)} <span style="color:var(--color-text-tertiary);font-size:0.7rem;">(${r.taskCount})</span></td>
                   <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(r.revenue)}</td>
-                  <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(r.cost)}</td>
+                  <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(r.labor)}</td>
+                  <td style="text-align:right;color:var(--color-danger);">${r.overhead > 0 ? ASMS.Utils.formatCurrency(r.overhead) : '—'}</td>
                   <td style="text-align:right;color:${r.profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)'};"><strong>${ASMS.Utils.formatCurrency(r.profit)}</strong></td>
                   <td style="text-align:center;color:${r.margin >= 20 ? 'var(--color-success)' : r.margin >= 0 ? 'var(--color-warning)' : 'var(--color-danger)'};font-weight:600;">${r.margin}%</td>
                   <td style="text-align:center;"><span class="badge ${r.profit >= 0 ? 'badge--success' : 'badge--danger'}">${r.profit >= 0 ? 'Lãi' : 'Lỗ'}</span></td>
@@ -926,6 +1003,8 @@ ASMS.Pages.Reports = {
             </tbody>
           </table>
         </div>`}
+
+      ${this._renderStandardHoursMatrix()}
     `;
   },
 
@@ -1033,7 +1112,7 @@ ASMS.Pages.Reports = {
 
     // Sheet 1 — Doanh thu & lợi nhuận theo KH
     XLSX.utils.book_append_sheet(wb, aoa(
-      ['Khách hàng', 'Phí/tháng', 'Doanh thu đã thu', 'Còn phải thu', 'Chi phí ước tính', 'Lợi nhuận', 'Biên LN (%)'],
+      ['Khách hàng', 'Phí/tháng', 'Doanh thu đã thu', 'Còn phải thu', 'Chi phí (Lương+Chung, PCA)', 'Lợi nhuận ròng', 'Biên LN (%)'],
       custData.map(c => [c.name, c.monthlyFee, c.totalRevenue, c.pendingRevenue, c.estCost, c.profit, c.margin])
     ), 'DT theo KH');
 
@@ -1051,8 +1130,8 @@ ASMS.Pages.Reports = {
 
     // Sheet 3 — Lãi/Lỗ theo dự án
     XLSX.utils.book_append_sheet(wb, aoa(
-      ['Dự án', 'Khách hàng', 'Giờ công', 'Số CV', 'Doanh thu phân bổ', 'Chi phí nhân công', 'Lợi nhuận', 'Biên LN (%)', 'Kết quả'],
-      pnlRows.map(r => [r.projectName, r.customerName, r.hours, r.taskCount, r.revenue, r.cost, r.profit, r.margin, r.profit >= 0 ? 'Lãi' : 'Lỗ'])
+      ['Dự án', 'Khách hàng', 'Giờ công', 'Số CV', 'Doanh thu', 'CP Lương', 'CP Chung', 'Lợi nhuận ròng', 'Biên LN (%)', 'Kết quả'],
+      pnlRows.map(r => [r.projectName, r.customerName, r.hours, r.taskCount, r.revenue, r.labor, r.overhead, r.profit, r.margin, r.profit >= 0 ? 'Lãi' : 'Lỗ'])
     ), 'Lai-Lo du an');
 
     XLSX.writeFile(wb, `BaoCao_KhachHang_${ASMS.Utils.formatDate(new Date(), 'iso')}.xlsx`);
@@ -1210,8 +1289,8 @@ ASMS.Pages.Reports = {
                   <tr style="color:var(--color-text-secondary);text-transform:uppercase;font-size:0.7rem;">
                     <th style="padding:8px 12px;text-align:left;">Dự án</th>
                     <th style="padding:8px 12px;text-align:right;">Doanh thu</th>
-                    <th style="padding:8px 12px;text-align:right;">CP Lương</th>
-                    <th style="padding:8px 12px;text-align:right;">Lợi nhuận</th>
+                    <th style="padding:8px 12px;text-align:right;" title="Lương phân bổ + chi phí chung (overhead)">Chi phí</th>
+                    <th style="padding:8px 12px;text-align:right;">LN ròng</th>
                     <th style="padding:8px 12px;text-align:center;">Biên LN</th>
                     <th style="padding:8px 12px;">Tiến độ</th>
                     <th style="padding:8px 12px;text-align:center;">Trạng thái</th>
@@ -1233,7 +1312,7 @@ ASMS.Pages.Reports = {
                         <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(p.customerName)}</div>
                       </td>
                       <td style="padding:8px 12px;text-align:right;color:#22c55e;font-weight:600;">${p.revenue > 0 ? fmt(p.revenue)+'đ' : '—'}</td>
-                      <td style="padding:8px 12px;text-align:right;color:#ef4444;">${p.cost > 0 ? fmt(p.cost)+'đ' : '—'}</td>
+                      <td style="padding:8px 12px;text-align:right;color:#ef4444;" title="Lương ${fmt(p.labor)}đ${p.overhead>0?` + Chung ${fmt(p.overhead)}đ`:''}">${p.cost > 0 ? fmt(p.cost)+'đ' : '—'}</td>
                       <td style="padding:8px 12px;text-align:right;font-weight:700;color:${profitColor};">
                         ${noCost ? '—' : (p.profit >= 0 ? '+' : '') + fmt(p.profit) + 'đ'}
                       </td>
