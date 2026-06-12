@@ -659,11 +659,81 @@ ASMS.Pages.Reports = {
 
   // ============ CUSTOMER REPORT ============
   // ── Customer report helpers (thời gian xử lý & lãi/lỗ dự án) ──
-  _taskLaborCost(t, employees) {
-    const emp = employees.find(e => e.id === t.assigneeId);
-    const base = emp ? (emp.salaryBase || emp.salary || 0) : 0;
-    const hourlyRate = base ? Math.round(base / 160) : 150000;
-    return (t.actualHours || 0) * hourlyRate;
+
+  // P&L theo dự án dựa trên PCA (chuẩn "cách ②" — nguồn duy nhất cho lợi nhuận dự án):
+  // • Chi phí = lương phân bổ (gross + phúc lợi) từ bảng projectCostAllocations,
+  //   CỘNG DỒN mọi kỳ PCA nằm trong [from,to] (sửa lỗi lệch kỳ — không chỉ lấy 1 tháng).
+  // • Doanh thu KH (hóa đơn đã thu) chia về TỪNG dự án theo tỉ lệ chi phí (per-project thật).
+  // from/to dạng 'YYYY-MM-DD' (rỗng = toàn thời gian). Trả về 1 dòng / mỗi dự án khách hàng.
+  _projectPnlFromPCA(from, to) {
+    const projects  = ASMS.Store.getAll('projects');
+    const customers = ASMS.Store.getAll('customers');
+    const invoices  = ASMS.Store.getAll('invoices');
+    const tasks     = ASMS.Store.getAll('tasks').filter(t => !t.parentId);
+
+    const ymOf = (s) => s ? (parseInt(s.slice(0, 4)) * 12 + parseInt(s.slice(5, 7))) : null;
+    const fromYM = ymOf(from), toYM = ymOf(to);
+
+    // 1) Chi phí lương theo dự án — cộng dồn các kỳ PCA trong khoảng
+    const laborByProj = {};
+    ASMS.Store.getAll('projectCostAllocations').forEach(rec => {
+      const ym = (rec.year || 0) * 12 + (rec.month || 0);
+      if (fromYM && ym < fromYM) return;
+      if (toYM && ym > toYM) return;
+      (rec.allocations || []).forEach(a => { laborByProj[a.projectId] = (laborByProj[a.projectId] || 0) + (a.amount || 0); });
+    });
+
+    // 2) Doanh thu đã thu theo KH trong kỳ (ưu tiên ngày thanh toán thực tế)
+    const inRange = (d) => (!from || (d && d >= from)) && (!to || (d && d <= to + 'T23:59:59'));
+    const custPaidRev = {};
+    invoices.filter(i => i.status === 'paid' && i.customerId).forEach(i => {
+      const d = i.paidDate || i.date || i.issueDate || i.createdAt || '';
+      if (!inRange(d)) return;
+      custPaidRev[i.customerId] = (custPaidRev[i.customerId] || 0) + (i.amount || 0);
+    });
+
+    // 3) Dự án đại diện mỗi KH (fallback chia doanh thu khi KH chưa có dữ liệu PCA)
+    const taskCountByProj = {};
+    tasks.forEach(t => { if (t.projectId) taskCountByProj[t.projectId] = (taskCountByProj[t.projectId] || 0) + 1; });
+    const repByCust = {};
+    projects.forEach(p => {
+      if (!p.customerId) return;
+      const score = (taskCountByProj[p.id] || 0) + (p.isRetainer ? 0 : 1e6);
+      const cur = repByCust[p.customerId];
+      if (!cur || score > cur.score) repByCust[p.customerId] = { pid: p.id, score };
+    });
+
+    // 4) Tổng chi phí theo KH (mẫu số để chia doanh thu theo tỉ lệ chi phí)
+    const custTotalLabor = {};
+    projects.forEach(p => { if (p.customerId) custTotalLabor[p.customerId] = (custTotalLabor[p.customerId] || 0) + (laborByProj[p.id] || 0); });
+
+    // 5) Mỗi dự án khách hàng → 1 dòng P&L
+    const rows = [];
+    const now = new Date();
+    projects.filter(p => p.customerId).forEach(p => {
+      const cost    = laborByProj[p.id] || 0;
+      const custRev = custPaidRev[p.customerId] || 0;
+      const totLab  = custTotalLabor[p.customerId] || 0;
+      let revenue;
+      if (totLab > 0) revenue = Math.round(custRev * cost / totLab);            // chia theo tỉ lệ chi phí
+      else revenue = (repByCust[p.customerId] && repByCust[p.customerId].pid === p.id) ? custRev : 0; // fallback: chưa có PCA → dồn dự án đại diện
+      if (revenue === 0 && cost === 0) return;                                   // bỏ dự án không phát sinh
+      const projTasks = tasks.filter(t => t.projectId === p.id);
+      const hours = projTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+      const progress = projTasks.length ? Math.round(projTasks.reduce((s, t) => s + (t.progress || 0), 0) / projTasks.length) : 0;
+      const cust = customers.find(c => c.id === p.customerId);
+      const profit = revenue - cost;
+      rows.push({
+        projectId: p.id, projectName: p.name || p.id,
+        customerName: cust ? (cust.companyName || cust.name || cust.id) : '—',
+        hours, taskCount: projTasks.length,
+        revenue, cost, profit,
+        margin: revenue > 0 ? Math.round(profit / revenue * 100) : 0,
+        progress, status: p.status,
+        isOverdue: p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now
+      });
+    });
+    return rows;
   },
 
   _taskInRange(t, from, to) {
@@ -709,7 +779,7 @@ ASMS.Pages.Reports = {
 
       return {
         id: c.id,
-        name: c.name,
+        name: c.companyName || c.name || c.id,
         monthlyFee: c.monthlyFee,
         totalRevenue,
         pendingRevenue,
@@ -727,40 +797,11 @@ ASMS.Pages.Reports = {
       const sumAct = tasks.reduce((s, t) => s + (t.actualHours || 0), 0);
       const onTime = tasks.filter(t => this._taskTimeliness(t).label === 'Đúng hạn').length;
       const doneCount = tasks.filter(t => t.status === 'completed').length;
-      return { id: c.id, name: c.name, tasks, sumEst, sumAct, onTime, doneCount };
+      return { id: c.id, name: c.companyName || c.name || c.id, tasks, sumEst, sumAct, onTime, doneCount };
     }).filter(c => c.tasks.length > 0);
 
-    // ── Lãi/Lỗ theo dự án (toàn bộ, doanh thu KH phân bổ theo tỉ lệ giờ công) ──
-    const pnlRows = [];
-    customers.forEach(c => {
-      const custRevenue = invoices.filter(i => i.customerId === c.id && i.status === 'paid').reduce((s, i) => s + i.amount, 0);
-      const custTasks = ASMS.Store.query('tasks', t => t.customerId === c.id && !t.parentId);
-      const custTotalHours = custTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
-      const byProj = {};
-      custTasks.forEach(t => {
-        const key = t.projectId || '_none_';
-        if (!byProj[key]) byProj[key] = { hours: 0, cost: 0, count: 0 };
-        byProj[key].hours += (t.actualHours || 0);
-        byProj[key].cost += this._taskLaborCost(t, employees);
-        byProj[key].count++;
-      });
-      Object.entries(byProj).forEach(([pid, d]) => {
-        const proj = pid === '_none_' ? null : allProjects.find(p => p.id === pid);
-        const allocRev = custTotalHours > 0 ? Math.round(custRevenue * d.hours / custTotalHours) : 0;
-        const profit = allocRev - d.cost;
-        pnlRows.push({
-          projectName: proj ? proj.name : '(Không thuộc dự án)',
-          customerName: c.name,
-          hours: d.hours,
-          taskCount: d.count,
-          allocRev,
-          cost: d.cost,
-          profit,
-          margin: allocRev > 0 ? Math.round(profit / allocRev * 100) : (profit < 0 ? -100 : 0)
-        });
-      });
-    });
-    pnlRows.sort((a, b) => a.profit - b.profit); // lỗ lên đầu để dễ nhận diện
+    // ── Lãi/Lỗ theo dự án (chuẩn PCA, toàn bộ thời gian) — lỗ lên đầu để dễ nhận diện ──
+    const pnlRows = this._projectPnlFromPCA('', '').sort((a, b) => a.profit - b.profit);
     this._customerReportCache = { custData, timeData, pnlRows };
 
     const fmtH = h => (Math.round((h || 0) * 10) / 10) + 'h';
@@ -854,7 +895,7 @@ ASMS.Pages.Reports = {
 
       <!-- 📊 Lãi/Lỗ theo dự án -->
       <h4 style="margin:32px 0 6px;"><i data-lucide="scale" style="width:18px;height:18px;vertical-align:middle;"></i> Lãi/Lỗ theo dự án</h4>
-      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">So sánh giờ công, doanh thu và chi phí nhân công theo dự án (toàn bộ thời gian). Doanh thu khách hàng được phân bổ cho dự án theo tỉ lệ giờ công; chi phí = giờ công thực tế × đơn giá giờ nhân viên.</p>
+      <p style="font-size:0.75rem;color:var(--color-text-tertiary);margin-bottom:12px;">Lợi nhuận theo dự án (toàn bộ thời gian). <strong>Chi phí = lương phân bổ (PCA)</strong> — gross + phúc lợi, cộng dồn các kỳ đã tính lương. <strong>Doanh thu khách hàng được chia về từng dự án theo tỉ lệ chi phí.</strong> Cần đã chạy "Tính lương &amp; Phân bổ" thì cột chi phí mới có số.</p>
       ${pnlRows.length === 0 ? `
         <div class="empty-state" style="padding:24px;"><div class="empty-state__icon"><i data-lucide="scale"></i></div><div class="empty-state__title">Chưa có dữ liệu dự án</div></div>` : `
         <div class="table-container">
@@ -876,7 +917,7 @@ ASMS.Pages.Reports = {
                   <td><strong>${ASMS.Utils.escapeHtml(r.projectName)}</strong></td>
                   <td style="color:var(--color-text-secondary);">${ASMS.Utils.escapeHtml(r.customerName)}</td>
                   <td style="text-align:right;">${fmtH(r.hours)} <span style="color:var(--color-text-tertiary);font-size:0.7rem;">(${r.taskCount})</span></td>
-                  <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(r.allocRev)}</td>
+                  <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(r.revenue)}</td>
                   <td style="text-align:right;color:var(--color-danger);">${ASMS.Utils.formatCurrency(r.cost)}</td>
                   <td style="text-align:right;color:${r.profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)'};"><strong>${ASMS.Utils.formatCurrency(r.profit)}</strong></td>
                   <td style="text-align:center;color:${r.margin >= 20 ? 'var(--color-success)' : r.margin >= 0 ? 'var(--color-warning)' : 'var(--color-danger)'};font-weight:600;">${r.margin}%</td>
@@ -1011,7 +1052,7 @@ ASMS.Pages.Reports = {
     // Sheet 3 — Lãi/Lỗ theo dự án
     XLSX.utils.book_append_sheet(wb, aoa(
       ['Dự án', 'Khách hàng', 'Giờ công', 'Số CV', 'Doanh thu phân bổ', 'Chi phí nhân công', 'Lợi nhuận', 'Biên LN (%)', 'Kết quả'],
-      pnlRows.map(r => [r.projectName, r.customerName, r.hours, r.taskCount, r.allocRev, r.cost, r.profit, r.margin, r.profit >= 0 ? 'Lãi' : 'Lỗ'])
+      pnlRows.map(r => [r.projectName, r.customerName, r.hours, r.taskCount, r.revenue, r.cost, r.profit, r.margin, r.profit >= 0 ? 'Lãi' : 'Lỗ'])
     ), 'Lai-Lo du an');
 
     XLSX.writeFile(wb, `BaoCao_KhachHang_${ASMS.Utils.formatDate(new Date(), 'iso')}.xlsx`);
@@ -1061,52 +1102,21 @@ ASMS.Pages.Reports = {
     // ── Doanh thu theo khách hàng (Top 5) ─────────────────────
     const custRevenue = allCustomers.map(c => {
       const custInv = invoices.filter(i => i.customerId === c.id && i.status === 'paid');
-      return { name: c.name, revenue: custInv.reduce((s,i) => s+(i.amount||0), 0), fee: c.monthlyFee||0 };
+      return { name: c.companyName || c.name || c.id, revenue: custInv.reduce((s,i) => s+(i.amount||0), 0), fee: c.monthlyFee||0 };
     }).sort((a,b) => b.revenue - a.revenue || b.fee - a.fee).slice(0,8);
 
-    // ── Doanh thu theo dự án ──────────────────────────────────
-    // Lấy phân bổ lương mới nhất (ưu tiên chính thức, fallback dự kiến)
+    // ── Lợi nhuận theo dự án (chuẩn PCA, per-project, cộng dồn theo kỳ báo cáo) ──
     const _allAllocs = ASMS.Store.getAll('projectCostAllocations')
       .sort((a, b) => (b.year*100+b.month) - (a.year*100+a.month));
     const _latestAlloc = _allAllocs[0] || null;
-
-    // Doanh thu là theo KHÁCH HÀNG (hóa đơn). 1 KH có thể có NHIỀU dự án (dự án
-    // khách hàng + dự án thường trực sinh từ việc định kỳ) ⇒ để KHÔNG đếm trùng,
-    // mỗi KH chỉ hiện 1 dòng tại dự án ĐẠI DIỆN (ưu tiên không-thường-trực, nhiều
-    // việc nhất); doanh thu = trọn của KH, CP lương = tổng phân bổ MỌI dự án của KH.
-    // Dự án Nội bộ / Chung (không gắn KH) là cost-center, không vào bảng doanh thu này.
-    const custPaidRev = {};
-    invoices.filter(i => i.status === 'paid').forEach(i => {
-      if (i.customerId) custPaidRev[i.customerId] = (custPaidRev[i.customerId] || 0) + (i.amount || 0);
+    const _ymOf = (s) => s ? (parseInt(s.slice(0,4))*12 + parseInt(s.slice(5,7))) : null;
+    const _fYM = _ymOf(from), _tYM = _ymOf(to);
+    const _pcaInRange = _allAllocs.filter(r => {
+      const ym = (r.year||0)*12 + (r.month||0);
+      return (!_fYM || ym >= _fYM) && (!_tYM || ym <= _tYM);
     });
-    const taskCountByProj = {};
-    allTasks.forEach(t => { if (t.projectId) taskCountByProj[t.projectId] = (taskCountByProj[t.projectId] || 0) + 1; });
-    const repByCust = {}; // customerId -> { pid, score }
-    allProjects.forEach(p => {
-      if (!p.customerId) return;
-      const score = (taskCountByProj[p.id] || 0) + (p.isRetainer ? 0 : 1e6);
-      const cur = repByCust[p.customerId];
-      if (!cur || score > cur.score) repByCust[p.customerId] = { pid: p.id, score };
-    });
-    const laborByProj = {};
-    (_latestAlloc?.allocations || []).forEach(a => { laborByProj[a.projectId] = (laborByProj[a.projectId] || 0) + (a.amount || 0); });
-
-    const projRevenue = allProjects
-      .filter(p => p.customerId && repByCust[p.customerId] && repByCust[p.customerId].pid === p.id)
-      .map(p => {
-        const cust = allCustomers.find(c => c.id === p.customerId);
-        const custProjIds = allProjects.filter(x => x.customerId === p.customerId).map(x => x.id);
-        const progress = (() => {
-          const pt = allTasks.filter(t => custProjIds.includes(t.projectId));
-          return pt.length > 0 ? Math.round(pt.reduce((s,t)=>s+(t.progress||0),0)/pt.length) : 0;
-        })();
-        const isOverdue = p.status !== 'completed' && p.dueDate && new Date(p.dueDate) < now;
-        const revenue   = custPaidRev[p.customerId] || 0;
-        const laborCost = custProjIds.reduce((s, id) => s + (laborByProj[id] || 0), 0);
-        const profit    = revenue - laborCost;
-        const margin    = revenue > 0 ? Math.round(profit / revenue * 100) : null;
-        return { ...p, custName: cust?.name||'—', revenue, progress, isOverdue, laborCost, profit, margin };
-      }).sort((a,b) => b.revenue - a.revenue);
+    // Per-project P&L từ PCA (chi phí cộng dồn mọi kỳ trong khoảng; doanh thu KH chia về dự án theo tỉ lệ chi phí)
+    const projRevenue = this._projectPnlFromPCA(from, to).sort((a, b) => b.revenue - a.revenue);
 
     // ── Phân bổ loại dịch vụ ──────────────────────────────────
     const svcCount = {};
@@ -1192,7 +1202,7 @@ ASMS.Pages.Reports = {
           <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
             <div style="padding:14px 16px;border-bottom:1px solid var(--color-border);font-weight:700;font-size:0.85rem;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
               <span>📁 Lợi nhuận theo dự án</span>
-              ${_latestAlloc ? `<span style="font-size:0.72rem;font-weight:400;color:var(--color-text-secondary);">Chi phí lương: T${_latestAlloc.month}/${_latestAlloc.year} · ${_latestAlloc.type==='final'?'✅ Chính thức':'🔮 Dự kiến'}</span>` : `<span style="font-size:0.72rem;color:var(--color-text-tertiary);">Chưa có dữ liệu lương — chạy Tính lương &amp; Phân bổ</span>`}
+              ${_pcaInRange.length ? `<span style="font-size:0.72rem;font-weight:400;color:var(--color-text-secondary);">Chi phí lương: cộng dồn ${_pcaInRange.length} kỳ PCA${_latestAlloc?` · mới nhất T${_latestAlloc.month}/${_latestAlloc.year}`:''}</span>` : `<span style="font-size:0.72rem;color:var(--color-text-tertiary);">Chưa có dữ liệu lương trong kỳ — chạy Tính lương &amp; Phân bổ</span>`}
             </div>
             <div style="overflow-x:auto;overflow-y:auto;max-height:340px;">
               <table style="width:100%;border-collapse:collapse;font-size:0.78rem;">
@@ -1210,24 +1220,25 @@ ASMS.Pages.Reports = {
                 <tbody>
                   ${projRevenue.map(p => {
                     const progColor   = p.progress>=80?'#22c55e':p.progress>=50?'#f59e0b':'#ef4444';
-                    const profitColor = p.laborCost === 0 ? 'var(--color-text-secondary)'
+                    const noCost      = p.cost === 0;
+                    const profitColor = noCost ? 'var(--color-text-secondary)'
                                       : p.profit >= 0 ? '#22c55e' : '#ef4444';
-                    const marginBg    = p.margin === null ? 'transparent'
+                    const marginBg    = p.revenue === 0 ? 'transparent'
                                       : p.margin >= 30 ? '#22c55e22' : p.margin >= 0 ? '#f59e0b22' : '#ef444422';
-                    const marginColor = p.margin === null ? 'var(--color-text-tertiary)'
+                    const marginColor = p.revenue === 0 ? 'var(--color-text-tertiary)'
                                       : p.margin >= 30 ? '#22c55e' : p.margin >= 0 ? '#f59e0b' : '#ef4444';
                     return `<tr style="border-top:1px solid var(--color-border-light);">
                       <td style="padding:8px 12px;">
-                        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name)}</div>
-                        <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(p.custName)}</div>
+                        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;" title="${ASMS.Utils.escapeHtml(p.projectName)}">${ASMS.Utils.escapeHtml(p.projectName)}</div>
+                        <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(p.customerName)}</div>
                       </td>
                       <td style="padding:8px 12px;text-align:right;color:#22c55e;font-weight:600;">${p.revenue > 0 ? fmt(p.revenue)+'đ' : '—'}</td>
-                      <td style="padding:8px 12px;text-align:right;color:#ef4444;">${p.laborCost > 0 ? fmt(p.laborCost)+'đ' : '—'}</td>
+                      <td style="padding:8px 12px;text-align:right;color:#ef4444;">${p.cost > 0 ? fmt(p.cost)+'đ' : '—'}</td>
                       <td style="padding:8px 12px;text-align:right;font-weight:700;color:${profitColor};">
-                        ${p.laborCost === 0 ? '—' : (p.profit >= 0 ? '+' : '') + fmt(p.profit) + 'đ'}
+                        ${noCost ? '—' : (p.profit >= 0 ? '+' : '') + fmt(p.profit) + 'đ'}
                       </td>
                       <td style="padding:8px 12px;text-align:center;">
-                        ${p.margin === null ? '<span style="color:var(--color-text-tertiary);">—</span>'
+                        ${p.revenue === 0 ? '<span style="color:var(--color-text-tertiary);">—</span>'
                           : `<span style="padding:2px 7px;border-radius:8px;font-size:0.68rem;font-weight:700;background:${marginBg};color:${marginColor};">${p.margin}%</span>`}
                       </td>
                       <td style="padding:8px 12px;min-width:100px;">

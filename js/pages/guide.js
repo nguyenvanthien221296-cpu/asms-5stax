@@ -25,7 +25,7 @@ ASMS.Pages.Guide = {
         { name: 'Doanh thu năm (ARR)', formula: 'MRR × 12', note: 'Annual Recurring Revenue — ước tính doanh thu định kỳ cả năm theo MRR hiện tại.' },
         { name: 'Tỉ lệ hoàn thành dự án', formula: 'Số dự án "Hoàn thành" ÷ Tổng dự án × 100%', note: 'Dự án trễ hạn = chưa hoàn thành và đã quá ngày đến hạn (dueDate).' },
         { name: 'Tỉ lệ hoàn thành task', formula: 'Số task "Hoàn thành" ÷ Tổng task × 100%', note: 'Chỉ đếm công việc cấp cao nhất (không tính task con).' },
-        { name: 'Lợi nhuận theo dự án', formula: 'Doanh thu dự án − Chi phí lương phân bổ cho dự án', note: 'Chi phí lương lấy từ bảng Phân bổ chi phí dự án (PCA) của kỳ lương gần nhất — ưu tiên bản "Chính thức", nếu chưa có thì dùng "Dự kiến". Chưa chạy tính lương thì cột này để trống (—).' },
+        { name: 'Lợi nhuận theo dự án', formula: 'Doanh thu dự án − Chi phí lương phân bổ (PCA) của dự án', note: 'Chi phí lương = phân bổ PCA (gross + phúc lợi) CỘNG DỒN mọi kỳ lương nằm trong khoảng thời gian báo cáo (không chỉ 1 tháng). Doanh thu của khách được chia về TỪNG dự án theo tỉ lệ chi phí lương. Mỗi dự án 1 dòng riêng. Chưa chạy tính lương thì cột chi phí để trống (—).' },
       ]
     },
     {
@@ -57,9 +57,9 @@ ASMS.Pages.Guide = {
         { name: 'Giờ ước tính / Giờ thực tế', formula: 'Σ estimatedHours / Σ actualHours của các công việc trong kỳ', note: 'Chỉ tính công việc cấp cao nhất (không tính task con).' },
         { name: 'Chênh lệch giờ', formula: 'Giờ thực tế − Giờ ước tính', note: 'Dương (đỏ) = làm vượt giờ dự kiến; Âm (xanh) = nhanh hơn dự kiến.' },
         { name: 'Tiến độ / Hạn của công việc', formula: 'Đúng hạn nếu hoàn thành ≤ hạn; Trễ hạn nếu hoàn thành > hạn; Quá hạn nếu chưa xong & đã quá hạn', note: 'Còn lại là "Đang xử lý".' },
-        { name: 'Doanh thu phân bổ cho dự án', formula: 'Doanh thu đã thu của KH × (Giờ công dự án ÷ Tổng giờ công của KH)', note: 'Vì hóa đơn gắn với khách hàng chứ không gắn dự án, nên doanh thu được chia về các dự án theo tỉ lệ giờ công thực tế bỏ ra.' },
-        { name: 'Chi phí nhân công (theo dự án)', formula: 'Σ (Giờ thực tế của task × Đơn giá giờ của người phụ trách)', note: 'Đơn giá giờ = Lương cơ bản ÷ 160 giờ/tháng. Nếu nhân viên chưa có lương thì dùng mặc định 150.000đ/giờ.' },
-        { name: 'Lợi nhuận dự án', formula: 'Doanh thu phân bổ − Chi phí nhân công', note: 'Bảng sắp xếp dự án lỗ lên đầu để dễ phát hiện. Bảng Lãi/Lỗ dự án tính trên TOÀN BỘ thời gian, không lọc theo kỳ.' },
+        { name: 'Chi phí dự án (theo dự án)', formula: 'Σ lương phân bổ (PCA) của dự án — cộng dồn mọi kỳ lương', note: 'Dùng bảng Phân bổ chi phí dự án (PCA): lương gross + phúc lợi của nhân viên được chia cho các dự án theo tỉ lệ giờ công tháng. Báo cáo Khách hàng tính TOÀN BỘ thời gian. Cần đã chạy "Tính lương & Phân bổ".' },
+        { name: 'Doanh thu phân bổ cho dự án', formula: 'Doanh thu đã thu của KH × (Chi phí dự án ÷ Tổng chi phí các dự án của KH)', note: 'Vì hóa đơn gắn với khách hàng chứ không gắn dự án, doanh thu được chia về TỪNG dự án theo tỉ lệ chi phí lương (PCA). Nếu KH chưa có dữ liệu PCA thì tạm dồn vào dự án đại diện.' },
+        { name: 'Lợi nhuận dự án', formula: 'Doanh thu phân bổ − Chi phí dự án (PCA)', note: 'Mỗi dự án 1 dòng riêng; bảng sắp xếp lỗ lên đầu để dễ phát hiện. Thống nhất một phương pháp PCA với báo cáo Tổng quan kinh doanh (không còn vênh số).' },
       ]
     },
     {
