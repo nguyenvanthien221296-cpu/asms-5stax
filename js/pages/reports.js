@@ -255,6 +255,7 @@ ASMS.Pages.Reports = {
           </div>
         </div>
       </div>
+      ${this._formulaBox('cong-viec')}
     `;
 
     const ctx = document.getElementById('report-task-chart')?.getContext('2d');
@@ -359,6 +360,7 @@ ASMS.Pages.Reports = {
           </tfoot>
         </table>
       </div>
+      ${this._formulaBox('tai-chinh')}
     `;
 
     const ctx = document.getElementById('report-finance-chart')?.getContext('2d');
@@ -517,6 +519,7 @@ ASMS.Pages.Reports = {
           </tbody>
         </table>
       </div>
+      ${this._formulaBox('cong-no')}
     `;
 
     const ctx = document.getElementById('report-debt-chart')?.getContext('2d');
@@ -618,6 +621,7 @@ ASMS.Pages.Reports = {
           </tbody>
         </table>
       </div>
+      ${this._formulaBox('hieu-suat-nv')}
     `;
 
     const ctx = document.getElementById('report-emp-chart')?.getContext('2d');
@@ -662,6 +666,37 @@ ASMS.Pages.Reports = {
 
   // Chi phí được coi là LƯƠNG (đã có trong PCA) — để loại khỏi overhead, tránh đếm trùng.
   _isLaborExpense(e) { return /lương|bhxh|thưởng|phúc lợi|bảo hiểm/i.test(e.category || ''); },
+
+  // Ô "Giải thích công thức" gắn dưới mỗi báo cáo. Lấy công thức từ /guide (nguồn duy nhất → tự đồng bộ).
+  // Nhận 1 hoặc nhiều id mục guide; gộp các metrics {name, formula, note} thành bảng mở/đóng.
+  _formulaBox(...sectionIds) {
+    const secs = (window.ASMS && ASMS.Pages && ASMS.Pages.Guide && ASMS.Pages.Guide._sections) || [];
+    const metrics = [];
+    sectionIds.forEach(id => {
+      const s = secs.find(x => x.id === id);
+      if (s && Array.isArray(s.metrics)) metrics.push(...s.metrics);
+    });
+    if (metrics.length === 0) return '';
+    const esc = ASMS.Utils.escapeHtml;
+    return `
+      <details style="margin-top:24px;border:1px solid var(--color-border);border-radius:10px;overflow:hidden;background:var(--color-card-bg);">
+        <summary style="padding:12px 16px;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--color-text);user-select:none;">
+          📐 Giải thích công thức tính <span style="font-weight:400;color:var(--color-text-tertiary);font-size:0.78rem;">(bấm để mở/đóng)</span>
+        </summary>
+        <div style="padding:0 14px 12px;overflow-x:auto;">
+          <table class="data-table" style="font-size:0.8rem;">
+            <thead><tr><th style="width:32%;">Chỉ tiêu</th><th>Công thức &amp; ghi chú</th></tr></thead>
+            <tbody>
+              ${metrics.map(m => `
+                <tr>
+                  <td><strong>${esc(m.name || '')}</strong></td>
+                  <td>${esc(m.formula || '')}${m.note ? `<div style="color:var(--color-text-tertiary);font-size:0.74rem;margin-top:3px;">${esc(m.note)}</div>` : ''}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </details>`;
+  },
 
   // Ma trận GIỜ THỰC TẾ theo (loại việc × cấp phức tạp KH) — chuẩn bị dữ liệu cho ĐỊNH MỨC GIỜ CHUẨN.
   // Lấy TB giờ thực tế của các công việc ĐÃ HOÀN THÀNH (actualHours > 0). Càng nhiều dữ liệu, định mức càng sát.
@@ -1005,6 +1040,8 @@ ASMS.Pages.Reports = {
         </div>`}
 
       ${this._renderStandardHoursMatrix()}
+
+      ${this._formulaBox('khach-hang')}
     `;
   },
 
@@ -1381,6 +1418,7 @@ ASMS.Pages.Reports = {
           </div>
         </div>
 
+        ${this._formulaBox('tong-quan')}
       </div>`;
 
     if (window.lucide) lucide.createIcons();
@@ -1671,6 +1709,7 @@ ASMS.Pages.Reports = {
           </div>
         </div>
 
+        ${this._formulaBox('hieu-suat-tong-the', 'hieu-suat-nv')}
       </div>`;
 
     if (window.lucide) lucide.createIcons();
