@@ -109,6 +109,67 @@ asms/
 
 ---
 
+## 🔥 Cài đặt Firebase từ đầu (cho project mới)
+
+Khi clone về dùng cho một Firebase project khác:
+
+1. **Tạo project** tại [console.firebase.google.com](https://console.firebase.google.com) → thêm **Web app** → copy config.
+2. **Dán config** vào [js/firebase-config.js](js/firebase-config.js) (object `firebaseConfig`). Đây **không phải bí mật** — bảo mật thật nằm ở Firestore Rules.
+3. **Bật Authentication** → Sign-in method → **Email/Password**.
+4. **Tạo Firestore Database** (chế độ production).
+5. **Cài CLI & đăng nhập:**
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   ```
+6. **Trỏ project:** sửa [.firebaserc](.firebaserc) (`projects.default`) và 2 `site` trong [firebase.json](firebase.json) cho khớp project/hosting site của bạn.
+7. **Deploy Security Rules:**
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+8. **Tạo admin đầu tiên** — cần **2 thứ** khớp email:
+   - **Tài khoản Auth**: Console → Authentication → Add user (email + mật khẩu).
+   - **Hồ sơ `users`** trong Firestore: 1 document có `email` trùng, `status: 'active'`, và vai trò admin. Vì `resolveProfile()` ánh xạ *email Auth → doc `users`* để dựng quyền; **không có doc `users` thì đăng nhập được Firebase nhưng bị chặn vào app.**
+9. **Deploy app:** `firebase deploy --only hosting`.
+
+---
+
+## 🔐 Luồng đăng nhập
+
+```mermaid
+flowchart TD
+    A[Người dùng nhập email + mật khẩu] --> B[ASMS.Auth.signIn]
+    B --> C[Firebase signInWithEmailAndPassword<br/>persistence = LOCAL]
+    C -->|sai| C1[Trả lỗi: email/mật khẩu không đúng]
+    C -->|đúng| D[ASMS.Store tải dữ liệu Firestore]
+    D --> E[resolveProfile: map email Auth → doc users]
+    E -->|không có doc / status suspended-inactive| E1[Chặn — không vào app]
+    E -->|hợp lệ| F[Dựng session: roleIds, grants,<br/>permissions, sections, scope dự án]
+    F --> G[app.js dựng sidebar theo quyền + vào app]
+```
+
+- **Giữ đăng nhập** kể cả khi đóng/mở lại trình duyệt (`Auth.Persistence.LOCAL`).
+- **Quyền hiệu lực** = hợp các vị trí (role) + quyền RIÊNG ghi đè từng người (`Permissions.computeEffectiveForUser`).
+- **Tạo tài khoản cho nhân viên** (admin): `_createAuthAccount` dùng **secondary Firebase app** để tạo user mới mà **không làm admin bị đăng xuất**. (Chi tiết thao tác: trang /guide mục "Tạo tài khoản & cấp quyền".)
+
+---
+
+## 🚀 Quy trình release (chuẩn của dự án)
+
+Mỗi lần sửa code JS, theo đúng các bước:
+
+1. **Sửa** file trong `js/`.
+2. **Tăng `?v=`** của file đó trong [index.html](index.html) (vd `tasks.js?v=misa16` → `misa17`) — bắt buộc, để trình duyệt nạp bản mới.
+3. **Kiểm cú pháp:** `node --check js/pages/<file>.js`.
+4. **Verify trên preview** (`npx http-server -p 8123`): reload, kiểm console không lỗi, test nhanh logic.
+5. **Deploy:** `firebase deploy --only hosting`.
+6. **Commit:** message tiếng Việt theo conventional prefix (`feat(...)`, `fix(...)`, `docs(...)`), kết bằng dòng `Co-Authored-By`.
+7. Báo người dùng **Ctrl + F5** trên bản live để nhận bản mới.
+
+> Mẹo: commit message tiếng Việt có dấu dễ vỡ khi truyền inline trên PowerShell → ghi message ra file tạm rồi `git commit -F <file>`.
+
+---
+
 ## 📌 Trạng thái dự án
 
 - Đã **chuyển hoàn toàn sang Firebase** (Firestore + Auth), bỏ localStorage thuần — chi tiết: [FIREBASE_MIGRATION_STATUS.md](FIREBASE_MIGRATION_STATUS.md).
