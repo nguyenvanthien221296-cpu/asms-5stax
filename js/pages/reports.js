@@ -811,6 +811,16 @@ ASMS.Pages.Reports = {
     const custTotalLabor = {};
     projects.forEach(p => { if (p.customerId) custTotalLabor[p.customerId] = (custTotalLabor[p.customerId] || 0) + (laborByProj[p.id] || 0); });
 
+    // §3.4: index 1 lần (O(n)) thay cho filter/find lồng trong vòng lặp dự án (O(n²)).
+    const tasksByProj = new Map();
+    tasks.forEach(t => {
+      if (!t.projectId) return;
+      if (!tasksByProj.has(t.projectId)) tasksByProj.set(t.projectId, []);
+      tasksByProj.get(t.projectId).push(t);
+    });
+    const custById = new Map();
+    customers.forEach(c => custById.set(c.id, c));
+
     // 5) Mỗi dự án khách hàng → 1 dòng P&L (doanh thu, lương, overhead, lợi nhuận ròng)
     const rows = [];
     const now = new Date();
@@ -823,10 +833,10 @@ ASMS.Pages.Reports = {
       if (totLab > 0) revenue = Math.round(custRev * labor / totLab);            // chia theo tỉ lệ chi phí lương
       else revenue = (repByCust[p.customerId] && repByCust[p.customerId].pid === p.id) ? custRev : 0; // fallback: chưa có PCA → dồn dự án đại diện
       if (revenue === 0 && labor === 0) return;                                   // bỏ dự án không phát sinh
-      const projTasks = tasks.filter(t => t.projectId === p.id);
+      const projTasks = tasksByProj.get(p.id) || [];
       const hours = projTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
       const progress = projTasks.length ? Math.round(projTasks.reduce((s, t) => s + (t.progress || 0), 0) / projTasks.length) : 0;
-      const cust = customers.find(c => c.id === p.customerId);
+      const cust = custById.get(p.customerId);
       const cost = labor + overhead;
       const profit = revenue - cost;
       rows.push({

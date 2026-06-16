@@ -17,6 +17,7 @@ ASMS.Pages.Tasks = {
   _selectedPerfEmployeeId: '',
   _modalIsChanged: false,
   _colFilters: {},
+  _uiStateLoaded: false, // §3.5: chỉ restore prefs từ localStorage 1 lần/phiên
   _openFilterCol: null,
   _projectViewMode: 'card',
   _slideOpenTaskId: null,
@@ -28,6 +29,10 @@ ASMS.Pages.Tasks = {
   render() {
     const user = ASMS.Auth.getCurrentUser();
     if (!user) return `<div class="empty-state">Vui lòng đăng nhập</div>`;
+
+    // §3.5: khôi phục bộ lọc/sắp xếp đã lưu (1 lần/phiên), rồi lưu lại trạng thái hiện tại.
+    if (!this._uiStateLoaded) { this._loadTasksPrefs(); this._uiStateLoaded = true; }
+    this._saveTasksPrefs();
 
     const now = new Date();
     const allTasks = ASMS.Store.getAll('tasks').filter(t => !t.parentId);
@@ -1095,8 +1100,15 @@ ASMS.Pages.Tasks = {
   _renderProjectsSidebarList() {
     // Pha 4: chỉ hiện dự án trong phạm vi được giao
     const projects = (ASMS.Scope && ASMS.Scope.isScoped()) ? ASMS.Scope.visibleProjects() : ASMS.Store.getAll('projects');
+    // §3.4: dựng index con-theo-cha 1 lần (O(n)) thay vì filter lồng trong đệ quy (O(n²)).
+    const kidsByParent = new Map();
+    projects.forEach(p => {
+      if (!p.parentId) return;
+      if (!kidsByParent.has(p.parentId)) kidsByParent.set(p.parentId, []);
+      kidsByParent.get(p.parentId).push(p);
+    });
     const roots    = projects.filter(p => !p.parentId);
-    const getKids  = (pid) => projects.filter(p => p.parentId === pid);
+    const getKids  = (pid) => kidsByParent.get(pid) || [];
 
     const renderNode = (proj, depth) => {
       const kids       = getKids(proj.id);
@@ -2750,13 +2762,14 @@ ASMS.Pages.Tasks = {
     const totalParentCount = parentTasks.length;
     const completedParentCount = completedTasks.length;
 
-    const onTimeTasks = completedTasks.filter(t => {
+    // §2.5: chỉ đánh giá task có mốc hoàn thành đáng tin; loại khỏi mẫu nếu thiếu.
+    const ratableTasks = completedTasks.filter(t => !t.dueDate || this._completionDate(t));
+    const onTimeTasks = ratableTasks.filter(t => {
       if (!t.dueDate) return true;
-      const completedD = t.updatedAt ? new Date(t.updatedAt) : new Date();
-      return completedD <= new Date(t.dueDate);
+      return this._completionDate(t) <= new Date(t.dueDate);
     });
-    
-    const onTimeRate = completedParentCount > 0 ? Math.round((onTimeTasks.length / completedParentCount) * 100) : 0;
+
+    const onTimeRate = ratableTasks.length > 0 ? Math.round((onTimeTasks.length / ratableTasks.length) * 100) : 0;
     const totalHours = tasks.reduce((sum, t) => sum + (t.actualHours || 0), 0);
     const overdueTasksCount = parentTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < new Date()).length;
 
@@ -2864,13 +2877,13 @@ ASMS.Pages.Tasks = {
                   const inProgress = empTasks.filter(t => t.status === 'in_progress');
                   
                   const overdue = empTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < new Date());
-                  const ot = completed.filter(t => {
+                  const ratable = completed.filter(t => !t.dueDate || this._completionDate(t)); // §2.5
+                  const ot = ratable.filter(t => {
                     if (!t.dueDate) return true;
-                    const cD = t.updatedAt ? new Date(t.updatedAt) : new Date();
-                    return cD <= new Date(t.dueDate);
+                    return this._completionDate(t) <= new Date(t.dueDate);
                   });
 
-                  const otRate = completed.length > 0 ? Math.round((ot.length / completed.length) * 100) : 0;
+                  const otRate = ratable.length > 0 ? Math.round((ot.length / ratable.length) * 100) : 0;
                   const empHours = tasks.filter(t => t.assigneeId === emp.id).reduce((s, t) => s + (t.actualHours || 0), 0);
                   const colorClass = otRate >= 80 ? 'color:var(--color-success)' : otRate >= 50 ? 'color:var(--color-warning)' : 'color:var(--color-danger)';
 
@@ -3115,14 +3128,14 @@ ASMS.Pages.Tasks = {
         const completed = empTasks.filter(t => t.status === 'completed');
         const overdue = empTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < new Date());
         
-        const onTime = completed.filter(t => {
+        const ratable = completed.filter(t => !t.dueDate || this._completionDate(t)); // §2.5
+        const onTime = ratable.filter(t => {
           if (!t.dueDate) return true;
-          const cD = t.updatedAt ? new Date(t.updatedAt) : new Date();
-          return cD <= new Date(t.dueDate);
+          return this._completionDate(t) <= new Date(t.dueDate);
         });
 
         onTimeData.push(onTime.length);
-        lateData.push(completed.length - onTime.length);
+        lateData.push(ratable.length - onTime.length);
         overdueData.push(overdue.length);
       });
 
@@ -3157,9 +3170,10 @@ ASMS.Pages.Tasks = {
       const empTasks = tasks.filter(t => t.assigneeId === this._selectedPerfEmployeeId && !t.parentId);
       const completed = empTasks.filter(t => t.status === 'completed');
 
-      // 1. Tốc độ (Speed): % tasks completed before/on due date
-      const onTime = completed.filter(t => !t.dueDate || new Date(t.updatedAt || new Date()) <= new Date(t.dueDate));
-      const speed = completed.length > 0 ? Math.round((onTime.length / completed.length) * 100) : 0;
+      // 1. Tốc độ (Speed): % tasks completed before/on due date (§2.5: loại task thiếu mốc HT)
+      const ratable = completed.filter(t => !t.dueDate || this._completionDate(t));
+      const onTime = ratable.filter(t => !t.dueDate || this._completionDate(t) <= new Date(t.dueDate));
+      const speed = ratable.length > 0 ? Math.round((onTime.length / ratable.length) * 100) : 0;
 
       // 2. Chất lượng (Quality): % tasks approved directly without reject history (mocked high if on-time is high)
       const quality = speed > 0 ? Math.min(100, Math.round(speed * 0.95)) : 0;
@@ -4058,6 +4072,49 @@ ASMS.Pages.Tasks = {
       content.innerHTML = this.render();
       this.init();
     }
+  },
+
+  // §3.5: lưu/khôi phục bộ lọc + sắp xếp giữa các lần điều hướng / F5.
+  _saveTasksPrefs() {
+    try {
+      const cf = {};
+      Object.keys(this._colFilters || {}).forEach(k => {
+        const s = this._colFilters[k];
+        if (s && s.size) cf[k] = [...s];
+      });
+      localStorage.setItem('tasks_prefs', JSON.stringify({
+        sidebarFilter: this._currentSidebarFilter,
+        view:          this._currentView,
+        sortField:     this._sortField,
+        sortDir:       this._sortDir,
+        colFilters:    cf
+      }));
+    } catch (e) { /* localStorage đầy/bị chặn -> bỏ qua */ }
+  },
+
+  _loadTasksPrefs() {
+    try {
+      const raw = localStorage.getItem('tasks_prefs');
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.sidebarFilter) this._currentSidebarFilter = p.sidebarFilter;
+      if (p.view)          this._currentView = p.view;
+      if (p.sortField)     this._sortField = p.sortField;
+      if (p.sortDir === 'asc' || p.sortDir === 'desc') this._sortDir = p.sortDir;
+      if (p.colFilters && typeof p.colFilters === 'object') {
+        this._colFilters = {};
+        Object.keys(p.colFilters).forEach(k => {
+          if (Array.isArray(p.colFilters[k])) this._colFilters[k] = new Set(p.colFilters[k]);
+        });
+      }
+    } catch (e) { /* dữ liệu hỏng -> dùng mặc định */ }
+  },
+
+  // §2.5: mốc hoàn thành đáng tin của 1 task (KHÔNG dùng "hôm nay" làm mốc).
+  // Trả Date hoặc null nếu không có dữ liệu để đánh giá đúng/trễ hạn.
+  _completionDate(t) {
+    const d = t.completedDate || t.completedAt || t.updatedAt;
+    return d ? new Date(d) : null;
   },
 
   // ─── KANBAN DRAG & DROP ──────────────────────────────────────────
@@ -6224,7 +6281,12 @@ ASMS.Pages.Tasks = {
     const progress   = total > 0 ? Math.round(allTasks.reduce((s,t) => s + (t.progress||0), 0) / total) : 0;
     const totalEstH  = allTasks.reduce((s,t) => s + (t.estimatedHours||0), 0);
     const totalActH  = allTasks.reduce((s,t) => s + (t.actualHours||0), 0);
-    const onTime     = allTasks.filter(t => t.status === 'completed' && (!t.dueDate || new Date(t.updatedAt||t.dueDate) <= new Date(t.dueDate))).length;
+    const onTime     = allTasks.filter(t => { // §2.5: dùng mốc hoàn thành thật, thiếu mốc -> không tính đúng hạn
+      if (t.status !== 'completed') return false;
+      if (!t.dueDate) return true;
+      const cd = this._completionDate(t);
+      return cd ? cd <= new Date(t.dueDate) : false;
+    }).length;
     const onTimeRate = completed > 0 ? Math.round(onTime/completed*100) : 0;
 
     // ── Personnel performance ──────────────────────────────────────

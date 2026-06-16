@@ -173,9 +173,11 @@ ASMS.Store = (() => {
   let _denyNotifyAt = 0;
   function _canWrite(collection, id) {
     const A = window.ASMS.Auth, P = window.ASMS.Permissions;
-    if (!A || !A.getCurrentUser || !P) return true;
+    if (!A || !A.getCurrentUser) return true; // Auth chưa sẵn sàng (boot/seed) -> Rules lo
     const u = A.getCurrentUser();
     if (!u) return true; // chưa đăng nhập / thao tác hệ thống -> để Security Rules quyết
+    // Đã đăng nhập nhưng Permissions không nạp được -> fail-safe DENY (đừng đoán "cho phép").
+    if (!P) return false;
     const mod = P.moduleOfCollection(collection);
     if (!mod) return true; // collection xuyên suốt (logs, notifications, roles...) -> rules lo
     if (collection === 'users' && id != null && id === u.id) return true; // tự sửa hồ sơ mình

@@ -22,12 +22,21 @@ ASMS.Auth = (() => {
     ]
   };
 
-  // ─── SINH MẬT KHẨU NGẪU NHIÊN ───────────────────────────────────
-  function _generatePassword(len = 10) {
+  // ─── SINH MẬT KHẨU NGẪU NHIÊN (cryptographically secure) ─────────
+  function _generatePassword(len = 12) {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#!';
     let pwd = '';
-    for (let i = 0; i < len; i++) {
-      pwd += chars[Math.floor(Math.random() * chars.length)];
+    const cryptoObj = (typeof window !== 'undefined' && window.crypto) || (typeof crypto !== 'undefined' ? crypto : null);
+    if (cryptoObj && cryptoObj.getRandomValues) {
+      // Lấy số ngẫu nhiên an toàn, loại bỏ modulo-bias bằng rejection sampling.
+      const max = Math.floor(256 / chars.length) * chars.length;
+      const buf = new Uint8Array(1);
+      while (pwd.length < len) {
+        cryptoObj.getRandomValues(buf);
+        if (buf[0] < max) pwd += chars[buf[0] % chars.length];
+      }
+    } else {
+      for (let i = 0; i < len; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
     }
     return pwd;
   }
@@ -526,7 +535,8 @@ ASMS.Auth = (() => {
   function clearUserPermissions(userId) {
     const user = ASMS.Store.getById('users', userId);
     if (!user) return { error: 'Không tìm thấy người dùng.' };
-    ASMS.Store.update('users', userId, { customPermissions: false });
+    // §2.7: dọn luôn grants/sections riêng để không còn rác trên user doc.
+    ASMS.Store.update('users', userId, { customPermissions: false, grants: {}, sections: {} });
     const u2 = ASMS.Store.getById('users', userId);
     if (u2 && u2.authUid) _writeRolesDoc(u2.authUid, u2);
     if (ASMS.ActivityLog) ASMS.ActivityLog.log('Bỏ quyền riêng', 'system', `${user.fullName} quay về quyền theo vị trí`);
