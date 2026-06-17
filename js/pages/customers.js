@@ -8,6 +8,7 @@ ASMS.Pages.Customers = {
   _detailCustomerId: null,
   _detailTab: 'info',
   _clickHandler: null,   // stored so we can remove it in destroy()
+  _modalStaff: [],       // transient: assignedStaffIds đang chọn trong customer modal
 
   render() {
     if (this._detailCustomerId) return this._renderDetailView(this._detailCustomerId);
@@ -787,56 +788,84 @@ ASMS.Pages.Customers = {
   // ─── Tab: Nhân sự ───────────────────────────────────────────────────────
 
   _renderTabStaff(customer, { tasks, staff }) {
-    if (staff.length === 0) return `
-      <div class="empty-state">
-        <div class="empty-state__icon"><i data-lucide="users"></i></div>
-        <div class="empty-state__title">Chưa có nhân sự phụ trách</div>
-        <div class="empty-state__text">Nhân sự được giao công việc cho khách hàng này sẽ hiển thị ở đây</div>
+    const canManage    = ASMS.Auth.canEdit('customers');
+    const employees    = ASMS.Store.getAll('employees');
+    const empById      = new Map(employees.map(e => [e.id, e]));
+    const assignedEmps = (customer.assignedStaffIds || []).map(id => empById.get(id)).filter(Boolean);
+
+    const assignedSection = `
+      <div class="detail-info-card" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h4 style="margin:0;font-size:0.9rem;"><i data-lucide="user-check" style="width:16px;height:16px;vertical-align:middle;margin-right:5px;"></i>Nhân viên được phân công</h4>
+          ${canManage ? `<button class="btn btn--primary btn--sm" data-action="manage-staff" data-cust-id="${customer.id}">
+            <i data-lucide="users" style="width:14px;height:14px;"></i> Phân công nhân viên
+          </button>` : ''}
+        </div>
+        ${assignedEmps.length === 0
+          ? `<div class="subs-empty">Chưa có nhân viên được phân công${canManage ? ' — nhấn "Phân công nhân viên" để thêm' : ''}</div>`
+          : `<div style="display:flex;flex-wrap:wrap;gap:8px;">
+              ${assignedEmps.map(e => `
+                <div style="display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--color-border);border-radius:20px;background:var(--color-card-bg);">
+                  ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+                  <span style="font-size:0.82rem;font-weight:600;">${ASMS.Utils.escapeHtml(e.fullName)}</span>
+                  ${e.position ? `<span style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(e.position)}</span>` : ''}
+                </div>`).join('')}
+             </div>`}
       </div>`;
 
-    return `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Nhân sự</th>
-            <th>Chức vụ / Phòng ban</th>
-            <th style="text-align:center">Công việc</th>
-            <th style="text-align:center">Đang làm</th>
-            <th style="text-align:right">Giờ thực tế</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${staff.map(emp => {
-            const empTasks  = tasks.filter(t => t.assigneeId === emp.id);
-            const active    = empTasks.filter(t => t.status !== 'completed').length;
-            const totalHrs  = empTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
-            return `
+    const tasksSection = staff.length === 0
+      ? `<div class="empty-state">
+          <div class="empty-state__icon"><i data-lucide="users"></i></div>
+          <div class="empty-state__title">Chưa có nhân sự xử lý công việc</div>
+          <div class="empty-state__text">Nhân sự được giao công việc cho khách hàng này sẽ hiển thị ở đây</div>
+         </div>`
+      : `<div class="detail-info-card">
+          <h4 style="margin:0 0 10px;font-size:0.9rem;"><i data-lucide="clipboard-list" style="width:16px;height:16px;vertical-align:middle;margin-right:5px;"></i>Nhân sự từ công việc</h4>
+          <table class="data-table">
+            <thead>
               <tr>
-                <td>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    ${ASMS.Utils.getAvatarHtml ? ASMS.Utils.getAvatarHtml(emp.fullName, null, 'sm') :`<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:var(--color-accent);">${(emp.fullName||'?').charAt(0)}</div>`}
-                    <div>
-                      <div style="font-weight:600;font-size:0.82rem;">${ASMS.Utils.escapeHtml(emp.fullName)}</div>
-                      <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(emp.id)}</div>
-                    </div>
-                  </div>
-                </td>
-                <td style="font-size:0.78rem;">${ASMS.Utils.escapeHtml(emp.position || '—')} / ${ASMS.Utils.escapeHtml(emp.department || '—')}</td>
-                <td style="text-align:center;font-weight:600;">${empTasks.length}</td>
-                <td style="text-align:center;">
-                  <span class="badge ${active > 0 ? 'badge--info' : 'badge--success'}">${active}</span>
-                </td>
-                <td style="text-align:right;font-weight:600;">${totalHrs.toFixed(1)} h</td>
-              </tr>`;
-          }).join('')}
-        </tbody>
-        <tfoot>
-          <tr style="font-weight:700;background:var(--color-bg-tertiary);">
-            <td colspan="4">Tổng cộng</td>
-            <td style="text-align:right;">${tasks.reduce((s,t)=>s+(t.actualHours||0),0).toFixed(1)} h</td>
-          </tr>
-        </tfoot>
-      </table>`;
+                <th>Nhân sự</th>
+                <th>Chức vụ / Phòng ban</th>
+                <th style="text-align:center">Công việc</th>
+                <th style="text-align:center">Đang làm</th>
+                <th style="text-align:right">Giờ thực tế</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${staff.map(emp => {
+                const empTasks = tasks.filter(t => t.assigneeId === emp.id);
+                const active   = empTasks.filter(t => t.status !== 'completed').length;
+                const totalHrs = empTasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+                return `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${ASMS.Utils.getAvatarHtml ? ASMS.Utils.getAvatarHtml(emp.fullName, null, 'sm') : `<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent-bg);display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:var(--color-accent);">${(emp.fullName||'?').charAt(0)}</div>`}
+                        <div>
+                          <div style="font-weight:600;font-size:0.82rem;">${ASMS.Utils.escapeHtml(emp.fullName)}</div>
+                          <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(emp.id)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style="font-size:0.78rem;">${ASMS.Utils.escapeHtml(emp.position || '—')} / ${ASMS.Utils.escapeHtml(emp.department || '—')}</td>
+                    <td style="text-align:center;font-weight:600;">${empTasks.length}</td>
+                    <td style="text-align:center;">
+                      <span class="badge ${active > 0 ? 'badge--info' : 'badge--success'}">${active}</span>
+                    </td>
+                    <td style="text-align:right;font-weight:600;">${totalHrs.toFixed(1)} h</td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+            <tfoot>
+              <tr style="font-weight:700;background:var(--color-bg-tertiary);">
+                <td colspan="4">Tổng cộng</td>
+                <td style="text-align:right;">${tasks.reduce((s,t)=>s+(t.actualHours||0),0).toFixed(1)} h</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>`;
+
+    return assignedSection + tasksSection;
   },
 
   // ─── Tab: Chi phí ───────────────────────────────────────────────────────
@@ -1079,6 +1108,10 @@ ASMS.Pages.Customers = {
       const delCtBtn = e.target.closest('.btn-delete-contract');
       if (delCtBtn) { this._deleteContract(delCtBtn.dataset.custId, delCtBtn.dataset.contractId); return; }
 
+      // Staff assignment
+      const manageStaffBtn = e.target.closest('[data-action="manage-staff"]');
+      if (manageStaffBtn) { this._showStaffModal(manageStaffBtn.dataset.custId); return; }
+
       // Budget (Ngân sách DT) actions
       const addSvcBtn = e.target.closest('#btn-budget-add-service');
       if (addSvcBtn) {
@@ -1221,6 +1254,7 @@ ASMS.Pages.Customers = {
   _showCustomerModal(customerId) {
     const isEdit = !!customerId;
     const c = isEdit ? (ASMS.Store.getById('customers', customerId) || {}) : {};
+    this._modalStaff = isEdit ? [...(c.assignedStaffIds || [])] : [];
 
     const content = `
       <form id="customer-form">
@@ -1363,6 +1397,28 @@ ASMS.Pages.Customers = {
           <label class="form-label">Ghi chú / Mô tả</label>
           <textarea class="form-textarea" id="cust-notes" rows="3" placeholder="Thông tin bổ sung về khách hàng...">${ASMS.Utils.escapeHtml(c.notes||'')}</textarea>
         </div>
+
+        ${ASMS.Auth.canEdit('customers') ? `
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:16px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
+          👤 Nhân viên phụ trách
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nhân viên phụ trách
+            <span style="font-size:0.74rem;font-weight:400;color:var(--color-text-tertiary);">(kiểm soát quyền xem KH này)</span>
+          </label>
+          <div class="subs-list" id="cust-modal-staff-list"></div>
+          <div class="subs-add-wrap">
+            <button type="button" class="subs-add-btn" id="cust-modal-staff-add-btn">
+              <i data-lucide="plus" style="width:14px;height:14px;"></i> Thêm nhân viên
+            </button>
+            <div class="subs-popover" id="cust-modal-staff-pop" style="display:none;">
+              <input type="text" class="ms-search" id="cust-modal-staff-search"
+                     placeholder="Tìm nhân viên..." autocomplete="off"
+                     style="border:none;border-bottom:1px solid var(--color-border);border-radius:0;">
+              <div class="ms-options" id="cust-modal-staff-opts"></div>
+            </div>
+          </div>
+        </div>` : ''}
       </form>`;
 
     const modal = ASMS.Utils.createModal({
@@ -1379,6 +1435,79 @@ ASMS.Pages.Customers = {
         if (inp) { inp.disabled = !cb.checked; if (cb.checked) inp.focus(); else inp.value = ''; }
       });
     });
+
+    // Wire nhân viên phụ trách multi-select (chỉ chạy khi canEdit)
+    if (ASMS.Auth.canEdit('customers')) {
+      const employees = ASMS.Store.getAll('employees');
+      const empById   = new Map(employees.map(e => [e.id, e]));
+      const mListEl   = document.getElementById('cust-modal-staff-list');
+      const mAddBtn   = document.getElementById('cust-modal-staff-add-btn');
+      const mPopEl    = document.getElementById('cust-modal-staff-pop');
+      const mSearchEl = document.getElementById('cust-modal-staff-search');
+      const mOptsEl   = document.getElementById('cust-modal-staff-opts');
+
+      const renderMList = () => {
+        if (!mListEl) return;
+        mListEl.innerHTML = this._modalStaff.length
+          ? this._modalStaff.map(id => {
+              const e = empById.get(id); if (!e) return '';
+              return `<div class="subs-row">
+                <span class="subs-row-main">
+                  ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+                  <span>${ASMS.Utils.escapeHtml(e.fullName)}</span>
+                </span>
+                <button type="button" class="subs-x" data-id="${id}">
+                  <i data-lucide="x" style="width:13px;height:13px;"></i>
+                </button>
+              </div>`;
+            }).join('')
+          : '<div class="subs-empty">Chưa có nhân viên phụ trách</div>';
+        if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [mListEl] });
+      };
+
+      const renderMOpts = (filter = '') => {
+        if (!mOptsEl) return;
+        const f = filter.trim().toLowerCase();
+        const filtered = employees.filter(e => !f
+          || (e.fullName || '').toLowerCase().includes(f)
+          || (e.department || '').toLowerCase().includes(f));
+        mOptsEl.innerHTML = filtered.map(e => {
+          const sel = this._modalStaff.includes(e.id);
+          return `<div class="ms-opt${sel ? ' selected' : ''}" data-id="${e.id}">
+            ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+            <span class="ms-opt-name">${ASMS.Utils.escapeHtml(e.fullName)}</span>
+            ${e.position ? `<span class="ms-opt-tag">${ASMS.Utils.escapeHtml(e.position)}</span>` : ''}
+            ${sel ? '<i data-lucide="check" class="ms-opt-check"></i>' : ''}
+          </div>`;
+        }).join('') || '<div class="ms-empty">Không tìm thấy</div>';
+        if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [mOptsEl] });
+      };
+
+      const toggleMStaff = (id) => {
+        const idx = this._modalStaff.indexOf(id);
+        if (idx >= 0) this._modalStaff.splice(idx, 1); else this._modalStaff.push(id);
+        renderMList(); renderMOpts(mSearchEl ? mSearchEl.value : '');
+      };
+
+      const closeMPop = () => { if (mPopEl) mPopEl.style.display = 'none'; };
+      mAddBtn?.addEventListener('click', () => {
+        if (!mPopEl) return;
+        const isOpen = mPopEl.style.display !== 'none';
+        mPopEl.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) { renderMOpts(''); if (mSearchEl) { mSearchEl.value = ''; mSearchEl.focus(); } }
+      });
+      mSearchEl?.addEventListener('input', () => renderMOpts(mSearchEl.value));
+      mSearchEl?.addEventListener('blur', () => setTimeout(closeMPop, 150));
+      mOptsEl?.addEventListener('mousedown', e => {
+        const row = e.target.closest('.ms-opt'); if (!row) return;
+        e.preventDefault(); toggleMStaff(row.dataset.id);
+      });
+      mListEl?.addEventListener('click', e => {
+        const x = e.target.closest('.subs-x'); if (!x) return;
+        toggleMStaff(x.dataset.id);
+      });
+      renderMList();
+    }
   },
 
   _saveCustomer(customerId, modal) {
@@ -1421,6 +1550,11 @@ ASMS.Pages.Customers = {
       volume: (document.querySelector(`#customer-form .cwl-vol[data-key="${cb.dataset.key}"]`)?.value || '').trim()
     }));
 
+    // Chỉ ghi assignedStaffIds khi có quyền — tránh overwrite khi nhân viên lưu form
+    if (ASMS.Auth.canEdit('customers')) {
+      data.assignedStaffIds = this._modalStaff || [];
+    }
+
     if (customerId) {
       ASMS.Store.update('customers', customerId, data);
       ASMS.ActivityLog.log(`Cập nhật khách hàng "${data.companyName}"`, 'customer', { customerId, ...data });
@@ -1431,6 +1565,7 @@ ASMS.Pages.Customers = {
       ASMS.Utils.showNotification('Đã thêm khách hàng mới thành công', 'success');
     }
     modal.hide();
+    this._modalStaff = [];
     if (this._detailCustomerId === customerId) this._reRenderPage();
     else {
       const se = document.getElementById('customer-stats');
@@ -1584,6 +1719,122 @@ ASMS.Pages.Customers = {
       const rm = e.target.closest('.rm-amendment');
       if (rm) rm.closest('div.form-row').remove();
     });
+  },
+
+  // ─── Staff Modal ────────────────────────────────────────────────────────
+
+  _showStaffModal(customerId) {
+    const customer = ASMS.Store.getById('customers', customerId);
+    if (!customer || !ASMS.Auth.canEdit('customers')) return;
+
+    const employees = ASMS.Store.getAll('employees');
+    const empById   = new Map(employees.map(e => [e.id, e]));
+    let selIds = (customer.assignedStaffIds || []).filter(id => empById.has(id));
+
+    const content = `
+      <div style="margin-bottom:12px;font-size:0.82rem;color:var(--color-text-secondary);">
+        Chọn nhân viên phụ trách cho <strong>${ASMS.Utils.escapeHtml(customer.companyName)}</strong>.
+        Danh sách này kiểm soát nhân viên nào có thể xem KH này.
+      </div>
+      <div class="subs-list" id="staff-modal-list"></div>
+      <div class="subs-add-wrap">
+        <button type="button" class="subs-add-btn" id="staff-modal-add-btn">
+          <i data-lucide="plus" style="width:14px;height:14px;"></i> Thêm nhân viên
+        </button>
+        <div class="subs-popover" id="staff-modal-pop" style="display:none;">
+          <input type="text" class="ms-search" id="staff-modal-search" placeholder="Tìm nhân viên..."
+                 autocomplete="off" style="border:none;border-bottom:1px solid var(--color-border);border-radius:0;">
+          <div class="ms-options" id="staff-modal-options"></div>
+        </div>
+      </div>`;
+
+    const modal = ASMS.Utils.createModal({
+      title: 'Phân công nhân viên phụ trách',
+      content,
+      onSave: () => {
+        ASMS.Store.update('customers', customerId, { assignedStaffIds: [...selIds] });
+        ASMS.ActivityLog.log(`Cập nhật nhân viên phụ trách KH "${customer.companyName}"`, 'customer', { customerId, assignedStaffIds: selIds });
+        ASMS.Utils.showNotification('Đã cập nhật nhân viên phụ trách', 'success');
+        modal.hide();
+        this._reRenderPage();
+      },
+      onCancel: () => modal.hide()
+    });
+    modal.show();
+
+    const listEl   = document.getElementById('staff-modal-list');
+    const addBtn   = document.getElementById('staff-modal-add-btn');
+    const popEl    = document.getElementById('staff-modal-pop');
+    const searchEl = document.getElementById('staff-modal-search');
+    const optsEl   = document.getElementById('staff-modal-options');
+
+    const renderList = () => {
+      if (!listEl) return;
+      listEl.innerHTML = selIds.length
+        ? selIds.map(id => {
+            const e = empById.get(id); if (!e) return '';
+            return `<div class="subs-row">
+              <span class="subs-row-main">
+                ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+                <span style="font-size:0.85rem;">${ASMS.Utils.escapeHtml(e.fullName)}</span>
+                ${e.position ? `<span style="font-size:0.72rem;color:var(--color-text-tertiary);">${ASMS.Utils.escapeHtml(e.position)}</span>` : ''}
+              </span>
+              <button type="button" class="subs-x" data-id="${id}" title="Bỏ phân công">
+                <i data-lucide="x" style="width:13px;height:13px;"></i>
+              </button>
+            </div>`;
+          }).join('')
+        : '<div class="subs-empty">Chưa có nhân viên phụ trách</div>';
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [listEl] });
+    };
+
+    const renderOpts = (filter = '') => {
+      if (!optsEl) return;
+      const f = filter.trim().toLowerCase();
+      const filtered = employees.filter(e => !f
+        || (e.fullName || '').toLowerCase().includes(f)
+        || (e.department || '').toLowerCase().includes(f));
+      optsEl.innerHTML = filtered.length
+        ? filtered.map(e => {
+            const sel = selIds.includes(e.id);
+            return `<div class="ms-opt${sel ? ' selected' : ''}" data-id="${e.id}">
+              ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+              <span class="ms-opt-name">${ASMS.Utils.escapeHtml(e.fullName)}</span>
+              ${e.position ? `<span class="ms-opt-tag">${ASMS.Utils.escapeHtml(e.position)}</span>` : ''}
+              ${sel ? '<i data-lucide="check" class="ms-opt-check"></i>' : ''}
+            </div>`;
+          }).join('')
+        : '<div class="ms-empty">Không tìm thấy</div>';
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [optsEl] });
+    };
+
+    const toggleStaff = (id) => {
+      const idx = selIds.indexOf(id);
+      if (idx >= 0) selIds.splice(idx, 1); else selIds.push(id);
+      renderList();
+      renderOpts(searchEl ? searchEl.value : '');
+    };
+
+    const closePop = () => { if (popEl) popEl.style.display = 'none'; };
+    addBtn?.addEventListener('click', () => {
+      if (!popEl) return;
+      const isOpen = popEl.style.display !== 'none';
+      popEl.style.display = isOpen ? 'none' : 'block';
+      if (!isOpen) { renderOpts(''); if (searchEl) { searchEl.value = ''; searchEl.focus(); } }
+    });
+    searchEl?.addEventListener('input', () => renderOpts(searchEl.value));
+    searchEl?.addEventListener('blur', () => setTimeout(closePop, 150));
+    optsEl?.addEventListener('mousedown', e => {
+      const row = e.target.closest('.ms-opt'); if (!row) return;
+      e.preventDefault();
+      toggleStaff(row.dataset.id);
+    });
+    listEl?.addEventListener('click', e => {
+      const x = e.target.closest('.subs-x'); if (!x) return;
+      toggleStaff(x.dataset.id);
+    });
+
+    renderList();
   },
 
   async _deleteContract(customerId, contractId) {
