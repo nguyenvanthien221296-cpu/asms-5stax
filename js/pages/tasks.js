@@ -36,7 +36,8 @@ ASMS.Pages.Tasks = {
 
     const now = new Date();
     const allTasks = ASMS.Store.getAll('tasks').filter(t => !t.parentId);
-    const badgeAssigned = allTasks.filter(t => t.assigneeId === user.employeeId && t.status !== 'completed').length;
+    const _myStepParentIds = new Set(ASMS.Store.getAll('tasks').filter(s => s.parentId && s.assigneeId === user.employeeId).map(s => s.parentId));
+    const badgeAssigned = allTasks.filter(t => (t.assigneeId === user.employeeId || _myStepParentIds.has(t.id)) && t.status !== 'completed').length;
     const badgeCreated = allTasks.filter(t => (t.creatorId === user.employeeId || (!t.creatorId && user.role === 'admin')) && t.status !== 'completed').length;
     const badgeReview = allTasks.filter(t => t.approverId === user.employeeId && t.status === 'review').length;
     const badgeOverdue = allTasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now).length;
@@ -1363,7 +1364,8 @@ ASMS.Pages.Tasks = {
     // 1. Sidebar filter
     const filter = this._currentSidebarFilter;
     if (filter === 'assigned_to_me') {
-      tasks = tasks.filter(t => t.assigneeId === user.employeeId);
+      const _myStepParents = new Set(ASMS.Store.query('tasks', s => s.parentId && s.assigneeId === user.employeeId).map(s => s.parentId));
+      tasks = tasks.filter(t => t.assigneeId === user.employeeId || _myStepParents.has(t.id));
     } else if (filter === 'created_by_me') {
       tasks = tasks.filter(t => t.creatorId === user.employeeId || (!t.creatorId && user.role === 'admin'));
     } else if (filter === 'review_by_me') {
@@ -4232,6 +4234,10 @@ ASMS.Pages.Tasks = {
     const pr = prMap[task.priority] || prMap.medium;
 
     const followerIds = (task.followers && task.followers.length > 0) ? task.followers : [task.assigneeId, task.approverId].filter(Boolean);
+    const stepDoneCount = subtasks.filter(s => s.status === 'completed').length;
+    const stepPct       = subtasks.length > 0 ? Math.round(stepDoneCount / subtasks.length * 100) : 0;
+    const stepEstH      = subtasks.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+    const stepActH      = subtasks.reduce((s, t) => s + (t.actualHours || 0), 0);
 
     return `
       <div style="display:flex;flex-direction:column;height:100%;">
@@ -4324,29 +4330,45 @@ ASMS.Pages.Tasks = {
           </div>
         </div>
 
-        <!-- Subtasks -->
+        <!-- Công đoạn -->
         <div style="padding:14px 20px;border-bottom:1px solid var(--color-border-light);">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
             <div style="font-size:0.72rem;font-weight:700;color:var(--color-text-tertiary);text-transform:uppercase;display:flex;align-items:center;gap:5px;">
-              <i data-lucide="check-square" style="width:13px;height:13px;"></i> Công việc con
-              <span class="sp-subtask-count" style="background:var(--color-border);color:var(--color-text-secondary);border-radius:8px;padding:0 5px;font-size:0.7rem;">${subtasks.filter(s=>s.status==='completed').length}/${subtasks.length}</span>
+              <i data-lucide="list-checks" style="width:13px;height:13px;"></i> Công đoạn
+              <span class="sp-subtask-count" style="background:var(--color-border);color:var(--color-text-secondary);border-radius:8px;padding:0 5px;font-size:0.7rem;">${stepDoneCount}/${subtasks.length}</span>
             </div>
-            <span class="sp-progress-pct" style="font-size:0.7rem;font-weight:700;color:var(--color-success);">${subtasks.length > 0 ? Math.round(subtasks.filter(s=>s.status==='completed').length/subtasks.length*100) : 0}%</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sp-step-hours-total" style="font-size:0.7rem;color:var(--color-text-secondary);">${stepEstH > 0 ? `DK: ${stepEstH}h · ` : ''}TT: <b style="color:var(--color-accent);">${stepActH}h</b></span>
+              <span class="sp-progress-pct" style="font-size:0.7rem;font-weight:700;color:var(--color-success);">${stepPct}%</span>
+            </div>
           </div>
-          ${subtasks.length > 0 ? `
-          <div style="height:4px;background:var(--color-border);border-radius:2px;margin-bottom:10px;overflow:hidden;">
-            <div id="sp-progress-bar-fill" style="height:100%;width:${Math.round(subtasks.filter(s=>s.status==='completed').length/subtasks.length*100)}%;background:var(--color-success);border-radius:2px;transition:width 0.3s ease;"></div>
-          </div>` : ''}
-          <div id="sp-subtasks-list" style="display:flex;flex-direction:column;gap:2px;max-height:150px;overflow-y:auto;">
-            ${subtasks.map(sub => `
-              <div style="display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:5px;transition:background 0.15s;" onmouseover="this.style.background='var(--color-border-light)'" onmouseout="this.style.background='transparent'">
+          ${subtasks.length > 0 ? `<div style="height:4px;background:var(--color-border);border-radius:2px;margin-bottom:10px;overflow:hidden;"><div id="sp-progress-bar-fill" style="height:100%;width:${stepPct}%;background:var(--color-success);border-radius:2px;transition:width 0.3s ease;"></div></div>` : ''}
+          <div id="sp-subtasks-list" style="display:flex;flex-direction:column;gap:1px;max-height:200px;overflow-y:auto;">
+            ${subtasks.map((sub, i) => `
+              <div class="sp-step-row" data-step-id="${sub.id}" style="display:flex;align-items:center;gap:5px;padding:4px 3px;border-radius:5px;transition:background 0.15s;" onmouseover="this.style.background='var(--color-border-light)'" onmouseout="this.style.background='transparent'">
+                <span style="font-size:0.62rem;color:var(--color-text-tertiary);width:13px;text-align:right;flex-shrink:0;">${i+1}</span>
                 <input type="checkbox" class="sp-sub-cb" data-sub-id="${sub.id}" ${sub.status==='completed'?'checked':''} style="width:14px;height:14px;cursor:pointer;flex-shrink:0;accent-color:var(--color-success);">
-                <span style="flex:1;font-size:0.78rem;line-height:1.3;text-decoration:${sub.status==='completed'?'line-through':'none'};color:${sub.status==='completed'?'var(--color-text-tertiary)':'var(--color-text)'};">${ASMS.Utils.escapeHtml(sub.title)}</span>
+                <span class="sp-step-label" style="flex:1;font-size:0.78rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${sub.status==='completed'?'text-decoration:line-through;color:var(--color-text-tertiary);':'color:var(--color-text);'}" title="${ASMS.Utils.escapeHtml(sub.title)}">${ASMS.Utils.escapeHtml(sub.title)}</span>
+                <select class="sp-step-assignee sp-field-input" data-sub-id="${sub.id}" style="width:88px;font-size:0.7rem;padding:2px 3px;flex-shrink:0;" title="Người làm công đoạn này">
+                  <option value="">— NV</option>
+                  ${employees.map(e=>`<option value="${e.id}"${sub.assigneeId===e.id?' selected':''}>${ASMS.Utils.escapeHtml(e.fullName.split(' ').slice(-1)[0])}</option>`).join('')}
+                </select>
+                <input type="number" class="sp-step-hours sp-field-input" data-sub-id="${sub.id}" value="${sub.actualHours||0}" min="0" step="0.5" placeholder="0" style="width:46px;font-size:0.7rem;padding:2px 4px;flex-shrink:0;" title="Giờ thực tế công đoạn này">
+                <button class="sp-step-delete" data-sub-id="${sub.id}" style="background:none;border:none;cursor:pointer;color:var(--color-text-tertiary);padding:2px;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:3px;flex-shrink:0;opacity:0.5;" title="Xóa công đoạn" onmouseover="this.style.opacity='1';this.style.color='var(--color-danger)'" onmouseout="this.style.opacity='0.5';this.style.color='var(--color-text-tertiary)'">
+                  <i data-lucide="x" style="width:11px;height:11px;pointer-events:none;"></i>
+                </button>
               </div>`).join('')}
           </div>
-          <!-- Quick add subtask -->
-          <div style="display:flex;gap:6px;margin-top:8px;">
-            <input type="text" id="sp-new-sub" placeholder="+ Thêm việc con... (Enter)" style="flex:1;padding:5px 8px;border:1px dashed var(--color-border);border-radius:5px;background:transparent;font-size:0.78rem;color:var(--color-text);outline:none;">
+          <!-- Add step form -->
+          <div id="sp-add-step-form" style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" id="sp-new-step-title" placeholder="+ Thêm công đoạn..." style="flex:1;min-width:110px;padding:5px 8px;border:1px dashed var(--color-border);border-radius:5px;background:transparent;font-size:0.78rem;color:var(--color-text);outline:none;">
+            <select id="sp-new-step-assignee" class="sp-field-input" style="width:96px;font-size:0.72rem;" title="Người làm">
+              <option value="">— Người làm</option>
+              ${employees.map(e=>`<option value="${e.id}">${ASMS.Utils.escapeHtml(e.fullName.split(' ').slice(-1)[0])}</option>`).join('')}
+            </select>
+            <input type="number" id="sp-new-step-hours" value="" min="0" step="0.5" placeholder="DK (h)" class="sp-field-input" style="width:58px;font-size:0.72px;" title="Giờ dự kiến">
+            <input type="date" id="sp-new-step-due" class="sp-field-input" style="width:115px;font-size:0.72rem;" title="Hạn chót công đoạn">
+            <button id="sp-add-step-btn" style="padding:4px 10px;background:var(--color-accent);color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:0.72rem;white-space:nowrap;flex-shrink:0;">+ Thêm</button>
           </div>
         </div>
 
@@ -4542,51 +4564,122 @@ ASMS.Pages.Tasks = {
       lbl.addEventListener('click', () => { cb.checked = !cb.checked; _sync(); });
     });
 
-    // Helper: recalc parent progress from subtasks and update Store + DOM
+    // Helper: tính lại progress + rollup giờ từ công đoạn lên task cha
     const refreshSpProgress = () => {
-      const allSubs = ASMS.Store.query('tasks', s => s.parentId === taskId);
-      const doneCount = allSubs.filter(s => s.status === 'completed').length;
-      const pct = allSubs.length > 0 ? Math.round(doneCount / allSubs.length * 100) : 0;
-      ASMS.Store.update('tasks', taskId, { progress: pct });
+      const allSubs     = ASMS.Store.query('tasks', s => s.parentId === taskId);
+      const doneCount   = allSubs.filter(s => s.status === 'completed').length;
+      const pct         = allSubs.length > 0 ? Math.round(doneCount / allSubs.length * 100) : 0;
+      const totalActH   = allSubs.reduce((s, t) => s + (t.actualHours    || 0), 0);
+      const totalEstH   = allSubs.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+
+      ASMS.Store.update('tasks', taskId, { progress: pct, actualHours: totalActH, estimatedHours: totalEstH });
+
       const fill = panel.querySelector('#sp-progress-bar-fill');
       if (fill) fill.style.width = pct + '%';
       const pctLabel = panel.querySelector('.sp-progress-pct');
       if (pctLabel) pctLabel.textContent = pct + '%';
       const countLabel = panel.querySelector('.sp-subtask-count');
       if (countLabel) countLabel.textContent = `${doneCount}/${allSubs.length}`;
+      const hoursLabel = panel.querySelector('.sp-step-hours-total');
+      if (hoursLabel) hoursLabel.innerHTML = `${totalEstH > 0 ? `DK: ${totalEstH}h · ` : ''}TT: <b style="color:var(--color-accent);">${totalActH}h</b>`;
+
+      // Đồng bộ vào các input lưu của task cha để nút "Lưu thay đổi" nhận đúng giá trị
+      if (allSubs.length > 0) {
+        const estInput = panel.querySelector('#sp-edit-estimated');
+        const actInput = panel.querySelector('#sp-edit-actual');
+        if (estInput) estInput.value = totalEstH;
+        if (actInput) actInput.value = totalActH;
+      }
     };
 
-    // Subtask checkbox
-    panel.querySelectorAll('.sp-sub-cb').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const subTask = ASMS.Store.getById('tasks', cb.dataset.subId);
-        ASMS.Store.update('tasks', cb.dataset.subId, {
-          status: cb.checked ? 'completed' : 'in_progress',
-          progress: cb.checked ? 100 : 40,
-          completedDate: cb.checked ? new Date().toISOString().split('T')[0] : null
-        });
-        const label = cb.nextElementSibling;
-        if (label) {
-          label.style.textDecoration = cb.checked ? 'line-through' : 'none';
-          label.style.color = cb.checked ? 'var(--color-text-tertiary)' : 'var(--color-text)';
-        }
-        if (subTask) this._addTaskHistory(taskId, cb.checked ? `Hoàn thành: "${subTask.title}"` : `Bỏ hoàn thành: "${subTask.title}"`, '', 'subtask');
-        refreshSpProgress();
-      });
-    });
+    // Event delegation cho toàn bộ danh sách công đoạn
+    const stepsList = panel.querySelector('#sp-subtasks-list');
+    if (stepsList) {
+      stepsList.addEventListener('change', e => {
+        const subId = e.target.dataset.subId;
+        if (!subId) return;
 
-    // Quick add subtask
-    const newSubInput = panel.querySelector('#sp-new-sub');
-    if (newSubInput) {
-      newSubInput.addEventListener('keypress', e => {
-        if (e.key !== 'Enter') return;
-        const title = newSubInput.value.trim();
-        if (!title) return;
-        ASMS.Store.add('tasks', { title, parentId: taskId, assigneeId: user?.employeeId, status:'pending', progress:0, priority:'medium', creatorId: user?.employeeId });
-        this._addTaskHistory(taskId, `Thêm việc con: "${title}"`, '', 'subtask');
-        newSubInput.value = '';
-        // Refresh slide panel
+        if (e.target.classList.contains('sp-sub-cb')) {
+          const subTask = ASMS.Store.getById('tasks', subId);
+          ASMS.Store.update('tasks', subId, {
+            status: e.target.checked ? 'completed' : 'in_progress',
+            progress: e.target.checked ? 100 : 40,
+            completedDate: e.target.checked ? new Date().toISOString().split('T')[0] : null
+          });
+          const row   = e.target.closest('.sp-step-row');
+          const label = row?.querySelector('.sp-step-label');
+          if (label) {
+            label.style.textDecoration = e.target.checked ? 'line-through' : 'none';
+            label.style.color = e.target.checked ? 'var(--color-text-tertiary)' : 'var(--color-text)';
+          }
+          if (subTask) this._addTaskHistory(taskId, e.target.checked ? `Hoàn thành: "${subTask.title}"` : `Bỏ hoàn thành: "${subTask.title}"`, '', 'subtask');
+          refreshSpProgress();
+        }
+
+        if (e.target.classList.contains('sp-step-assignee')) {
+          const subTask      = ASMS.Store.getById('tasks', subId);
+          const newAssigneeId = e.target.value || null;
+          ASMS.Store.update('tasks', subId, { assigneeId: newAssigneeId });
+          if (newAssigneeId && newAssigneeId !== subTask?.assigneeId) {
+            ASMS.Notify?.notifyAssignment({ ...subTask, assigneeId: newAssigneeId, id: subId }, user?.employeeId);
+          }
+        }
+
+        if (e.target.classList.contains('sp-step-hours')) {
+          const hours = parseFloat(e.target.value) || 0;
+          ASMS.Store.update('tasks', subId, { actualHours: hours });
+          refreshSpProgress();
+        }
+      });
+
+      // Xóa công đoạn
+      stepsList.addEventListener('click', e => {
+        const delBtn = e.target.closest('.sp-step-delete');
+        if (!delBtn) return;
+        const subId   = delBtn.dataset.subId;
+        const subTask = ASMS.Store.getById('tasks', subId);
+        if (!subTask) return;
+        if (!confirm(`Xóa công đoạn "${subTask.title}"?`)) return;
+        ASMS.Store.remove('tasks', subId);
+        this._addTaskHistory(taskId, `Xóa công đoạn: "${subTask.title}"`, '', 'subtask');
         this._openSlidePanel(taskId);
+      });
+    }
+
+    // Thêm công đoạn mới
+    const addStepBtn = panel.querySelector('#sp-add-step-btn');
+    if (addStepBtn) {
+      const _doAddStep = () => {
+        const title = panel.querySelector('#sp-new-step-title')?.value.trim();
+        if (!title) { panel.querySelector('#sp-new-step-title')?.focus(); return; }
+        const parentTask    = ASMS.Store.getById('tasks', taskId);
+        const assigneeId    = panel.querySelector('#sp-new-step-assignee')?.value || null;
+        const estimatedHours = parseFloat(panel.querySelector('#sp-new-step-hours')?.value) || 0;
+        const dueDate       = panel.querySelector('#sp-new-step-due')?.value || null;
+
+        const newSub = ASMS.Store.add('tasks', {
+          title,
+          parentId:        taskId,
+          projectId:       parentTask?.projectId  || null,
+          customerId:      parentTask?.customerId || null,
+          assigneeId:      assigneeId || user?.employeeId,
+          status:          'pending',
+          progress:        0,
+          priority:        parentTask?.priority || 'medium',
+          estimatedHours,
+          actualHours:     0,
+          dueDate,
+          creatorId:       user?.employeeId,
+        });
+        if (assigneeId && assigneeId !== user?.employeeId) {
+          ASMS.Notify?.notifyAssignment(newSub, user?.employeeId);
+        }
+        this._addTaskHistory(taskId, `Thêm công đoạn: "${title}"`, '', 'subtask');
+        this._openSlidePanel(taskId);
+      };
+      addStepBtn.addEventListener('click', _doAddStep);
+      panel.querySelector('#sp-new-step-title')?.addEventListener('keypress', e => {
+        if (e.key === 'Enter') _doAddStep();
       });
     }
 
@@ -4913,43 +5006,56 @@ ASMS.Pages.Tasks = {
             </button>
           </div>
 
-          <!-- Subtasks Section -->
+          <!-- Công đoạn Section -->
+          ${(() => {
+            const mDone = subtasks.filter(s => s.status === 'completed').length;
+            const mPct  = subtasks.length > 0 ? Math.round(mDone / subtasks.length * 100) : 0;
+            const mEstH = subtasks.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+            const mActH = subtasks.reduce((s, t) => s + (t.actualHours    || 0), 0);
+            return `
           <div style="background: var(--color-bg-tertiary); border-radius: 8px; border: 1px solid var(--color-border); padding: 15px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
               <span style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:0.85rem;">
-                <i data-lucide="check-square" style="width:16px;height:16px;color:var(--color-success)"></i> CÔNG VIỆC CON
-                <span class="modal-subtask-count" style="background:var(--color-border);color:var(--color-text-secondary);border-radius:8px;padding:0 6px;font-size:0.75rem;font-weight:600;">${subtasks.filter(s => s.status === 'completed').length}/${subtasks.length}</span>
+                <i data-lucide="list-checks" style="width:16px;height:16px;color:var(--color-success)"></i> CÔNG ĐOẠN
+                <span class="modal-subtask-count" style="background:var(--color-border);color:var(--color-text-secondary);border-radius:8px;padding:0 6px;font-size:0.75rem;font-weight:600;">${mDone}/${subtasks.length}</span>
               </span>
-              <span class="modal-subtask-pct" style="font-size:0.8rem;font-weight:700;color:var(--color-success);">${subtasks.length > 0 ? Math.round(subtasks.filter(s => s.status === 'completed').length / subtasks.length * 100) : 0}%</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="modal-step-hours-total" style="font-size:0.78rem;color:var(--color-text-secondary);">${mEstH > 0 ? `DK: ${mEstH}h · ` : ''}TT: <b style="color:var(--color-accent);">${mActH}h</b></span>
+                <span class="modal-subtask-pct" style="font-size:0.8rem;font-weight:700;color:var(--color-success);">${mPct}%</span>
+              </div>
             </div>
-
-            <!-- Progress bar -->
             <div style="height:6px;background:var(--color-border);border-radius:3px;margin-bottom:12px;overflow:hidden;">
-              <div id="modal-progress-bar-fill" style="height:100%;width:${subtasks.length > 0 ? Math.round(subtasks.filter(s => s.status === 'completed').length / subtasks.length * 100) : 0}%;background:var(--color-success);border-radius:3px;transition:width 0.4s ease;"></div>
+              <div id="modal-progress-bar-fill" style="height:100%;width:${mPct}%;background:var(--color-success);border-radius:3px;transition:width 0.4s ease;"></div>
             </div>
-
-            <!-- Checklist items -->
-            <div id="modal-subtasks-list" style="display:flex; flex-direction:column; gap:2px; max-height: 200px; overflow-y: auto; margin-bottom: 12px;">
-              ${subtasks.map(sub => `
-                <div class="subtasks-list-item" style="display:flex; align-items:center; gap:10px; padding:6px 5px; border-radius:6px; border-bottom:none; transition:background 0.15s;" onmouseover="this.style.background='var(--color-bg)'" onmouseout="this.style.background='transparent'">
-                  <input type="checkbox" class="subtask-checkbox" data-sub-id="${sub.id}" ${sub.status === 'completed' ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;flex-shrink:0;accent-color:var(--color-success);">
-                  <span style="flex:1; font-size:0.83rem; line-height:1.4; text-decoration:${sub.status === 'completed' ? 'line-through' : 'none'}; color:${sub.status === 'completed' ? 'var(--color-text-tertiary)' : 'var(--color-text)'}; font-weight:${sub.status === 'completed' ? '400' : '500'};">
-                    ${ASMS.Utils.escapeHtml(sub.title)}
-                  </span>
-                  <button class="btn btn--sm btn--icon btn-subtask-delete" data-sub-id="${sub.id}" style="width:20px;height:20px;padding:0;opacity:0;transition:opacity 0.15s;color:var(--color-text-tertiary);" title="Xóa" onmouseover="this.style.color='var(--color-danger)'" onmouseout="this.style.color='var(--color-text-tertiary)'">
-                    <i data-lucide="x" style="width:12px;height:12px;"></i>
+            <div id="modal-subtasks-list" style="display:flex; flex-direction:column; gap:2px; max-height: 220px; overflow-y: auto; margin-bottom: 12px;">
+              ${subtasks.map((sub, i) => `
+                <div class="subtasks-list-item" style="display:flex; align-items:center; gap:8px; padding:5px 4px; border-radius:6px; transition:background 0.15s;" onmouseover="this.style.background='var(--color-bg)'" onmouseout="this.style.background='transparent'">
+                  <span style="font-size:0.65rem;color:var(--color-text-tertiary);width:14px;text-align:right;flex-shrink:0;">${i+1}</span>
+                  <input type="checkbox" class="subtask-checkbox" data-sub-id="${sub.id}" ${sub.status === 'completed' ? 'checked' : ''} style="width:15px;height:15px;cursor:pointer;flex-shrink:0;accent-color:var(--color-success);">
+                  <span class="subtask-label" style="flex:1; font-size:0.82rem; line-height:1.4; overflow:hidden;text-overflow:ellipsis;white-space:nowrap; text-decoration:${sub.status === 'completed' ? 'line-through' : 'none'}; color:${sub.status === 'completed' ? 'var(--color-text-tertiary)' : 'var(--color-text)'};" title="${ASMS.Utils.escapeHtml(sub.title)}">${ASMS.Utils.escapeHtml(sub.title)}</span>
+                  <select class="modal-step-assignee form-input" data-sub-id="${sub.id}" style="width:100px;font-size:0.75rem;padding:3px 4px;flex-shrink:0;" title="Người làm">
+                    <option value="">— NV</option>
+                    ${employees.map(e => `<option value="${e.id}"${sub.assigneeId===e.id?' selected':''}>${ASMS.Utils.escapeHtml(e.fullName.split(' ').slice(-1)[0])}</option>`).join('')}
+                  </select>
+                  <input type="number" class="modal-step-hours form-input" data-sub-id="${sub.id}" value="${sub.actualHours||0}" min="0" step="0.5" placeholder="0h" style="width:54px;font-size:0.75rem;padding:3px 6px;flex-shrink:0;" title="Giờ thực tế">
+                  <button class="btn btn--sm btn--icon btn-subtask-delete" data-sub-id="${sub.id}" style="width:20px;height:20px;padding:0;opacity:0.4;color:var(--color-text-tertiary);flex-shrink:0;" title="Xóa" onmouseover="this.style.opacity='1';this.style.color='var(--color-danger)'" onmouseout="this.style.opacity='0.4';this.style.color='var(--color-text-tertiary)'">
+                    <i data-lucide="x" style="width:12px;height:12px;pointer-events:none;"></i>
                   </button>
                 </div>
               `).join('')}
-              ${subtasks.length === 0 ? `<div style="text-align:center; padding:14px; color:var(--color-text-tertiary); font-size:0.8rem;"><i data-lucide="inbox" style="width:20px;height:20px;display:block;margin:0 auto 6px;opacity:0.3;"></i>Chưa có công việc con nào</div>` : ''}
+              ${subtasks.length === 0 ? `<div style="text-align:center; padding:14px; color:var(--color-text-tertiary); font-size:0.8rem;"><i data-lucide="list-checks" style="width:20px;height:20px;display:block;margin:0 auto 6px;opacity:0.3;"></i>Chưa có công đoạn nào</div>` : ''}
             </div>
-
-            <!-- Quick Add Subtask Input bar -->
-            <div style="display:flex; gap:8px; align-items:center;">
-              <input type="text" class="form-input" placeholder="+ Thêm việc con... (Enter)" id="quick-subtask-title" style="flex:1; padding: 6px 10px; font-size:0.82rem; border-style:dashed;">
-              <button class="btn btn--primary btn--sm" id="btn-quick-add-subtask" style="padding: 6px 14px; font-size:0.82rem;">Thêm</button>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input type="text" class="form-input" placeholder="+ Thêm công đoạn... (Enter)" id="quick-subtask-title" style="flex:1;min-width:120px; padding: 6px 10px; font-size:0.82rem; border-style:dashed;">
+              <select id="modal-new-step-assignee" class="form-input" style="width:110px;font-size:0.8rem;" title="Người làm">
+                <option value="">— Người làm</option>
+                ${employees.map(e => `<option value="${e.id}">${ASMS.Utils.escapeHtml(e.fullName.split(' ').slice(-1)[0])}</option>`).join('')}
+              </select>
+              <input type="number" id="modal-new-step-hours" class="form-input" value="" min="0" step="0.5" placeholder="DK (h)" style="width:64px;font-size:0.8rem;" title="Giờ dự kiến">
+              <button class="btn btn--primary btn--sm" id="btn-quick-add-subtask" style="padding: 6px 14px; font-size:0.82rem;">+ Thêm</button>
             </div>
-          </div>
+          </div>`;
+          })()}
 
           <!-- Discussion + History Tabs -->
           <div>
@@ -5416,19 +5522,22 @@ ASMS.Pages.Tasks = {
           label.style.fontWeight = isChecked ? '400' : '500';
         }
 
-        // Recalc parent progress from all current subtasks
-        const allSubs = ASMS.Store.query('tasks', s => s.parentId === taskId);
+        // Tính lại progress + rollup giờ từ công đoạn
+        const allSubs   = ASMS.Store.query('tasks', s => s.parentId === taskId);
         const doneCount = allSubs.filter(s => s.status === 'completed').length;
-        const pct = allSubs.length > 0 ? Math.round(doneCount / allSubs.length * 100) : 0;
-        ASMS.Store.update('tasks', taskId, { progress: pct });
+        const pct       = allSubs.length > 0 ? Math.round(doneCount / allSubs.length * 100) : 0;
+        const totalActH = allSubs.reduce((s, t) => s + (t.actualHours    || 0), 0);
+        const totalEstH = allSubs.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+        ASMS.Store.update('tasks', taskId, { progress: pct, actualHours: totalActH, estimatedHours: totalEstH });
 
-        // Update checklist progress bar
         const fill = overlay.querySelector('#modal-progress-bar-fill');
         if (fill) fill.style.width = pct + '%';
         const pctLabel = overlay.querySelector('.modal-subtask-pct');
         if (pctLabel) pctLabel.textContent = pct + '%';
         const countLabel = overlay.querySelector('.modal-subtask-count');
         if (countLabel) countLabel.textContent = `${doneCount}/${allSubs.length}`;
+        const hoursLabel = overlay.querySelector('.modal-step-hours-total');
+        if (hoursLabel) hoursLabel.innerHTML = `${totalEstH > 0 ? `DK: ${totalEstH}h · ` : ''}TT: <b style="color:var(--color-accent);">${totalActH}h</b>`;
 
         // Update TIẾN ĐỘ field
         const progressRange = overlay.querySelector('#lark-edit-progress');
@@ -5455,25 +5564,30 @@ ASMS.Pages.Tasks = {
     const handleAddSub = () => {
       const title = inputSubTitle.value.trim();
       if (!title) return;
-      const assigneeId = user.employeeId;
+      const assigneeId     = overlay.querySelector('#modal-new-step-assignee')?.value || user.employeeId;
+      const estimatedHours = parseFloat(overlay.querySelector('#modal-new-step-hours')?.value) || 0;
 
-      ASMS.Store.add('tasks', {
+      const newSub = ASMS.Store.add('tasks', {
         title,
         parentId: taskId,
         assigneeId,
-        customerId: task.customerId,
-        projectId: task.projectId,
-        priority: 'medium',
-        status: 'pending',
-        progress: 0,
-        creatorId: user.employeeId
+        customerId:      task.customerId,
+        projectId:       task.projectId,
+        priority:        task.priority || 'medium',
+        status:          'pending',
+        progress:        0,
+        estimatedHours,
+        actualHours:     0,
+        creatorId:       user.employeeId
       });
+      if (assigneeId && assigneeId !== user.employeeId) {
+        ASMS.Notify?.notifyAssignment(newSub, user.employeeId);
+      }
 
-      this._addTaskHistory(taskId, `Thêm công việc con: "${title}"`, '', 'subtask');
+      this._addTaskHistory(taskId, `Thêm công đoạn: "${title}"`, '', 'subtask');
       this._modalIsChanged = true;
       inputSubTitle.value = '';
-      
-      // Close modal and reopen to refresh complete subtask DOM structure cleanly
+
       modal.hide();
       this._showLarkTaskDetailModal(taskId);
     };
@@ -5504,6 +5618,36 @@ ASMS.Pages.Tasks = {
         this._showLarkTaskDetailModal(taskId);
       });
     });
+
+    // 4b. Công đoạn: thay đổi người làm hoặc giờ thực tế inline
+    const modalStepsList = overlay.querySelector('#modal-subtasks-list');
+    if (modalStepsList) {
+      modalStepsList.addEventListener('change', e => {
+        const subId = e.target.dataset.subId;
+        if (!subId) return;
+        if (e.target.classList.contains('modal-step-assignee')) {
+          const sub = ASMS.Store.getById('tasks', subId);
+          const newId = e.target.value || null;
+          ASMS.Store.update('tasks', subId, { assigneeId: newId });
+          if (newId && newId !== sub?.assigneeId) {
+            ASMS.Notify?.notifyAssignment({ ...sub, assigneeId: newId, id: subId }, user?.employeeId);
+          }
+          this._modalIsChanged = true;
+        }
+        if (e.target.classList.contains('modal-step-hours')) {
+          const hours = parseFloat(e.target.value) || 0;
+          ASMS.Store.update('tasks', subId, { actualHours: hours });
+          // Rollup to parent
+          const allSubs   = ASMS.Store.query('tasks', s => s.parentId === taskId);
+          const totalActH = allSubs.reduce((s, t) => s + (t.actualHours    || 0), 0);
+          const totalEstH = allSubs.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+          ASMS.Store.update('tasks', taskId, { actualHours: totalActH, estimatedHours: totalEstH });
+          const hoursLabel = overlay.querySelector('.modal-step-hours-total');
+          if (hoursLabel) hoursLabel.innerHTML = `${totalEstH > 0 ? `DK: ${totalEstH}h · ` : ''}TT: <b style="color:var(--color-accent);">${totalActH}h</b>`;
+          this._modalIsChanged = true;
+        }
+      });
+    }
 
     // 5. Followers: remove tag & add follower
     overlay.addEventListener('click', (e) => {
@@ -6008,6 +6152,14 @@ ASMS.Pages.Tasks = {
     const categories = ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC', 'Tư vấn thuế', 'Hoàn thuế GTGT', 'Khác'];
     const today = new Date().toISOString().split('T')[0];
 
+    // ── State cho component Người làm (multi-select) & Người theo dõi (subscriber list) ──
+    const empById = new Map(employees.map(e => [e.id, e]));
+    const _lastName = n => { const s = (n || '').trim(); return s ? s.split(/\s+/).slice(-1)[0] : '?'; };
+    let selAssignees = isEdit ? (task.assigneeId ? [task.assigneeId] : []) : [];
+    let selFollowers = (task.followers && task.followers.length)
+      ? task.followers.slice()
+      : (isEdit ? [task.assigneeId, task.approverId].filter(Boolean) : []);
+
     const content = `
       <form id="task-crud-form">
         <div class="form-row">
@@ -6048,20 +6200,23 @@ ASMS.Pages.Tasks = {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Người làm (Assignee) ${!isEdit ? '<span style="font-size:0.7rem;font-weight:400;color:var(--color-text-secondary)">(Chọn nhiều để tạo nhiều task)</span>' : ''}</label>
-            ${!isEdit ? `
-              <div id="crud-task-assignee-multi" style="display:flex;flex-wrap:wrap;gap:5px;padding:6px 8px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);max-height:80px;overflow-y:auto;">
-                ${employees.map(e => `
-                  <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;border:1px solid var(--color-border);cursor:pointer;font-size:0.78rem;background:var(--color-card-bg);">
-                    <input type="checkbox" class="crud-assignee-cb" value="${e.id}" style="width:12px;height:12px;">
-                    ${ASMS.Utils.escapeHtml(e.fullName.split(' ').pop())}
-                  </label>
-                `).join('')}
+            <div class="ms-people" id="crud-assignee-box">
+              <div class="ms-control" id="crud-assignee-control">
+                <span class="ms-chips" id="crud-assignee-chips"></span>
+                <input type="text" class="ms-search" id="crud-assignee-search" placeholder="Thêm chủ sở hữu" autocomplete="off">
               </div>
-            ` : `
-              <select class="form-select" id="crud-task-assignee">
-                ${employees.map(e => `<option value="${e.id}" ${task.assigneeId === e.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(e.fullName)}</option>`).join('')}
-              </select>
-            `}
+              <div class="ms-dropdown" id="crud-assignee-dd" style="display:none;">
+                <div class="ms-options" id="crud-assignee-options"></div>
+                <div class="ms-cond">
+                  <i data-lucide="check-circle-2" style="width:13px;height:13px;flex-shrink:0;"></i>
+                  <span>Nhiệm vụ hoàn thành khi</span>
+                  <select id="crud-assignee-cond" class="ms-cond-sel">
+                    <option value="any" ${(task.completionCondition || 'any') === 'any' ? 'selected' : ''}>bất kỳ người nào hoàn thành</option>
+                    <option value="all" ${task.completionCondition === 'all' ? 'selected' : ''}>tất cả mọi người hoàn thành</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="form-group">
             <label class="form-label">Người duyệt (Approver)</label>
@@ -6076,14 +6231,15 @@ ASMS.Pages.Tasks = {
             <i data-lucide="eye" style="width:13px;height:13px;"></i> Người theo dõi
             <span style="font-weight:400;color:var(--color-text-secondary);font-size:0.78rem;">(mặc định: người làm + người duyệt)</span>
           </label>
-          <div style="display:flex;flex-wrap:wrap;gap:5px;padding:6px 8px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg);">
-            ${employees.map(e => {
-              const isDefault = (task.followers && task.followers.includes(e.id)) || (!task.followers && (e.id === task.assigneeId || e.id === task.approverId));
-              return `<label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;border:1px solid var(--color-border);cursor:pointer;font-size:0.78rem;background:var(--color-card-bg);">
-                <input type="checkbox" class="crud-follower-cb" value="${e.id}" ${isDefault ? 'checked' : ''} style="width:12px;height:12px;">
-                ${ASMS.Utils.escapeHtml(e.fullName.split(' ').pop())}
-              </label>`;
-            }).join('')}
+          <div class="subs-list" id="crud-followers-list"></div>
+          <div class="subs-add-wrap">
+            <button type="button" class="subs-add-btn" id="crud-follower-add">
+              <i data-lucide="plus" style="width:14px;height:14px;"></i> Thêm người theo dõi
+            </button>
+            <div class="subs-popover" id="crud-follower-pop" style="display:none;">
+              <input type="text" class="ms-search" id="crud-follower-search" placeholder="Tìm người..." autocomplete="off" style="border:none;border-bottom:1px solid var(--color-border);border-radius:0;">
+              <div class="ms-options" id="crud-follower-options"></div>
+            </div>
           </div>
         </div>
 
@@ -6175,9 +6331,10 @@ ASMS.Pages.Tasks = {
         const serviceType = overlay.querySelector('#crud-task-service').value;
         const customerId = overlay.querySelector('#crud-task-cust').value || null;
         const projectId = overlay.querySelector('#crud-task-proj').value || null;
-        const assigneeIds = isEdit 
-            ? [overlay.querySelector('#crud-task-assignee').value]
-            : [...overlay.querySelectorAll('.crud-assignee-cb:checked')].map(cb => cb.value);
+        const assigneeIds = isEdit
+            ? (selAssignees.length ? [selAssignees[0]] : [])
+            : selAssignees.slice();
+        const completionCondition = overlay.querySelector('#crud-assignee-cond')?.value || 'any';
 
         const approverId = overlay.querySelector('#crud-task-approver').value;
         const priority = overlay.querySelector('#crud-task-priority').value;
@@ -6190,7 +6347,7 @@ ASMS.Pages.Tasks = {
         const dueDate = overlay.querySelector('#crud-task-due').value || null;
         const estimatedHours = parseFloat(overlay.querySelector('#crud-task-est-hours').value) || 0;
         const actualHours = parseFloat(overlay.querySelector('#crud-task-act-hours').value) || 0;
-        const followers = [...overlay.querySelectorAll('.crud-follower-cb:checked')].map(cb => cb.value);
+        const followers = selFollowers.slice();
 
         if (!title) {
           ASMS.Utils.showNotification('Vui lòng nhập tiêu đề công việc', 'warning');
@@ -6207,6 +6364,7 @@ ASMS.Pages.Tasks = {
             const finalFollowers = followers.length > 0 ? followers : [assigneeId, approverId].filter(Boolean);
             const taskData = {
               title, description, serviceType, customerId, projectId, assigneeId, approverId, priority, status,
+              completionCondition,
               recurring, recurringDays, recurringCustomInterval, recurringCustomUnit,
               startDate, dueDate, estimatedHours, actualHours, followers: finalFollowers,
               progress: 0, creatorId: user.employeeId,
@@ -6228,6 +6386,7 @@ ASMS.Pages.Tasks = {
           const finalFollowers = followers.length > 0 ? followers : [assigneeId, approverId].filter(Boolean);
           const taskData = {
             title, description, serviceType, customerId, projectId, assigneeId, approverId, priority, status,
+            completionCondition,
             recurring, recurringDays, recurringCustomInterval, recurringCustomUnit,
             startDate, dueDate, estimatedHours, actualHours, followers: finalFollowers
           };
@@ -6257,6 +6416,143 @@ ASMS.Pages.Tasks = {
         if (proj && proj.customerId) custSel.value = proj.customerId;
       });
     }
+
+    // ─── Wiring: Người làm (multi-select) + Người theo dõi (subscriber list) ───
+    const approverSel = document.getElementById('crud-task-approver');
+    const asgChips    = document.getElementById('crud-assignee-chips');
+    const asgSearch   = document.getElementById('crud-assignee-search');
+    const asgDD       = document.getElementById('crud-assignee-dd');
+    const asgOpts     = document.getElementById('crud-assignee-options');
+    const folList     = document.getElementById('crud-followers-list');
+    const folAddBtn   = document.getElementById('crud-follower-add');
+    const folPop      = document.getElementById('crud-follower-pop');
+    const folSearch   = document.getElementById('crud-follower-search');
+    const folOpts     = document.getElementById('crud-follower-options');
+
+    // Mặc định người theo dõi gồm cả người duyệt hiện tại (khi tạo mới)
+    if (!isEdit && approverSel && approverSel.value && !selFollowers.includes(approverSel.value)) {
+      selFollowers.push(approverSel.value);
+    }
+
+    const optRowHtml = (e, selected) => `
+      <div class="ms-opt${selected ? ' selected' : ''}" data-id="${e.id}">
+        ${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+        <span class="ms-opt-name">${ASMS.Utils.escapeHtml(e.fullName)}</span>
+        ${e.position ? `<span class="ms-opt-tag">${ASMS.Utils.escapeHtml(e.position)}</span>` : ''}
+        ${selected ? '<i data-lucide="check" class="ms-opt-check"></i>' : ''}
+      </div>`;
+
+    const renderAsgChips = () => {
+      if (!asgChips) return;
+      asgChips.innerHTML = selAssignees.map(id => {
+        const e = empById.get(id); if (!e) return '';
+        return `<span class="ms-chip">${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+          <span>${ASMS.Utils.escapeHtml(_lastName(e.fullName))}</span>
+          <i data-lucide="x" class="ms-chip-x" data-id="${id}"></i></span>`;
+      }).join('');
+      if (window.lucide) lucide.createIcons({ nodes: [asgChips] });
+    };
+    const renderAsgOpts = (filter = '') => {
+      if (!asgOpts) return;
+      const f = filter.trim().toLowerCase();
+      const list = employees.filter(e => !f || (e.fullName || '').toLowerCase().includes(f));
+      asgOpts.innerHTML = list.length
+        ? list.map(e => optRowHtml(e, selAssignees.includes(e.id))).join('')
+        : '<div class="ms-empty">Không tìm thấy nhân viên</div>';
+      if (window.lucide) lucide.createIcons({ nodes: [asgOpts] });
+    };
+    const renderFollowers = () => {
+      if (!folList) return;
+      folList.innerHTML = selFollowers.length
+        ? selFollowers.map(id => {
+            const e = empById.get(id); if (!e) return '';
+            return `<div class="subs-row">
+              <span class="subs-row-main">${ASMS.Utils.getAvatarHtml(e.avatar, e.color, 'sm')}
+                <span>${ASMS.Utils.escapeHtml(e.fullName)}</span></span>
+              <button type="button" class="subs-x" data-id="${id}" title="Bỏ theo dõi"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
+            </div>`;
+          }).join('')
+        : '<div class="subs-empty">Chưa có người theo dõi</div>';
+      if (window.lucide) lucide.createIcons({ nodes: [folList] });
+    };
+    const renderFolOpts = (filter = '') => {
+      if (!folOpts) return;
+      const f = filter.trim().toLowerCase();
+      const list = employees.filter(e => !f || (e.fullName || '').toLowerCase().includes(f));
+      folOpts.innerHTML = list.length
+        ? list.map(e => optRowHtml(e, selFollowers.includes(e.id))).join('')
+        : '<div class="ms-empty">Không tìm thấy nhân viên</div>';
+      if (window.lucide) lucide.createIcons({ nodes: [folOpts] });
+    };
+
+    const toggleAssignee = (id) => {
+      const i = selAssignees.indexOf(id);
+      if (i >= 0) {
+        if (isEdit) return; // sửa: 1 task 1 người làm, không cho bỏ trống
+        selAssignees.splice(i, 1);
+      } else {
+        if (isEdit) selAssignees = [id]; // sửa: chọn người mới thay thế
+        else selAssignees.push(id);
+        if (!selFollowers.includes(id)) selFollowers.push(id); // tự thêm vào người theo dõi
+      }
+      renderAsgChips(); renderAsgOpts(asgSearch ? asgSearch.value : ''); renderFollowers();
+    };
+    const toggleFollower = (id) => {
+      const i = selFollowers.indexOf(id);
+      if (i >= 0) selFollowers.splice(i, 1); else selFollowers.push(id);
+      renderFollowers(); renderFolOpts(folSearch ? folSearch.value : '');
+    };
+
+    // — Người làm: mở/đóng dropdown + tìm kiếm + chọn —
+    const openAsgDD  = () => { if (asgDD) { renderAsgOpts(asgSearch.value); asgDD.style.display = 'block'; } };
+    const closeAsgDD = () => { if (asgDD) asgDD.style.display = 'none'; };
+    if (asgSearch) {
+      asgSearch.addEventListener('focus', openAsgDD);
+      asgSearch.addEventListener('input', () => { renderAsgOpts(asgSearch.value); if (asgDD) asgDD.style.display = 'block'; });
+      asgSearch.addEventListener('blur', () => setTimeout(closeAsgDD, 150)); // chờ click option
+    }
+    if (asgOpts) asgOpts.addEventListener('mousedown', (e) => {
+      const row = e.target.closest('.ms-opt'); if (!row) return;
+      e.preventDefault(); // giữ focus input để dropdown không đóng
+      toggleAssignee(row.dataset.id);
+      if (asgSearch) asgSearch.value = '';
+      renderAsgOpts('');
+    });
+    if (asgChips) asgChips.addEventListener('click', (e) => {
+      const x = e.target.closest('.ms-chip-x'); if (!x) return;
+      toggleAssignee(x.dataset.id);
+    });
+
+    // — Người theo dõi: popover thêm —
+    const closeFolPop = () => { if (folPop) folPop.style.display = 'none'; };
+    if (folAddBtn) folAddBtn.addEventListener('click', () => {
+      if (!folPop) return;
+      const show = folPop.style.display === 'none';
+      folPop.style.display = show ? 'block' : 'none';
+      if (show) { renderFolOpts(''); if (folSearch) { folSearch.value = ''; folSearch.focus(); } }
+    });
+    if (folSearch) {
+      folSearch.addEventListener('input', () => renderFolOpts(folSearch.value));
+      folSearch.addEventListener('blur', () => setTimeout(closeFolPop, 150));
+    }
+    if (folOpts) folOpts.addEventListener('mousedown', (e) => {
+      const row = e.target.closest('.ms-opt'); if (!row) return;
+      e.preventDefault();
+      toggleFollower(row.dataset.id);
+    });
+    if (folList) folList.addEventListener('click', (e) => {
+      const x = e.target.closest('.subs-x'); if (!x) return;
+      toggleFollower(x.dataset.id);
+    });
+
+    // — Đổi người duyệt → đảm bảo họ nằm trong danh sách theo dõi (khi tạo mới) —
+    if (approverSel) approverSel.addEventListener('change', () => {
+      if (!isEdit && approverSel.value && !selFollowers.includes(approverSel.value)) {
+        selFollowers.push(approverSel.value); renderFollowers();
+      }
+    });
+
+    renderAsgChips(); renderFollowers();
   },
 
   // ─── PROJECT REPORT MODAL ────────────────────────────────────────

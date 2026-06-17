@@ -179,10 +179,11 @@ ASMS.Auth = (() => {
       roleIds, role: roleIds[0] || 'staff',
       grants: eff.grants, permissions: eff.permissions, sections: eff.sections,
       actions: eff.actions, isAdmin: eff.isAdmin,
-      // Pha 4: phạm vi dự án (cho Firestore Rules ở 4.2)
+      // Pha 4: phạm vi dự án (cho Firestore Rules row-level)
       scoped: !!user.scoped,
       scopedProjectIds: (Array.isArray(user.projectScope) ? user.projectScope : []).map(s => s.projectId).filter(Boolean),
-      userId: user.id, email: user.email, fullName: user.fullName,
+      userId: user.id, employeeId: user.employeeId || null,
+      email: user.email, fullName: user.fullName,
       updatedAt: new Date().toISOString()
     }, { merge: true }).catch(e => console.warn('[Auth] ghi roles lỗi', uid, e.code || e.message));
   }
@@ -564,6 +565,29 @@ ASMS.Auth = (() => {
     return { success: true, viaEmail: true, fullName: user.fullName, email: user.email };
   }
 
+  // Đọc roles/{uid} từ Firestore để lấy context phân quyền TRƯỚC khi sync dữ liệu.
+  // Dùng bởi Store.init() để xây dựng filtered queries phù hợp với quyền user.
+  async function fetchRolesContext(uid) {
+    const db = window.ASMS.fb && window.ASMS.fb.db;
+    if (!db || !uid) return null;
+    try {
+      const snap = await db.collection('roles').doc(uid).get();
+      if (!snap.exists) return null;
+      const d = snap.data();
+      return {
+        employeeId:        d.employeeId || null,
+        isAdmin:           !!d.isAdmin,
+        canEditCustomers:  !!(d.isAdmin || (d.permissions && d.permissions.customers && d.permissions.customers.edit)),
+        scoped:            !!d.scoped,
+        scopedProjectIds:  Array.isArray(d.scopedProjectIds) ? d.scopedProjectIds : []
+      };
+    } catch (e) {
+      // permission-denied → user chưa được gán roles/{uid} → coi như không scoped
+      console.warn('[Auth] fetchRolesContext lỗi:', e.code || e.message);
+      return null;
+    }
+  }
+
   return {
     init, signIn, resolveProfile, logout, updateOwnPassword,
     getCurrentUser, isLoggedIn,
@@ -571,6 +595,6 @@ ASMS.Auth = (() => {
     canView, canEdit, canDo, canPerform, canViewSection, canEditSection,
     createUser, updateProfile, changePassword,
     setUserStatus, setUserRole, setUserRoles, setUserPermissions, clearUserPermissions, setUserScope, setProjectMembers, syncAllRolesDocs,
-    adminResetPassword, deleteUser
+    adminResetPassword, deleteUser, fetchRolesContext
   };
 })();

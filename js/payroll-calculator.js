@@ -519,21 +519,44 @@ ASMS.PayrollCalculator = (() => {
       return d >= monthStart && d <= monthEnd;
     }
 
-    // Build { employeeId -> { projectId -> hours } } from top-level tasks
+    // Build { employeeId -> { projectId -> hours } } từ task hoặc công đoạn (subtask)
     const empProjectHours = {};
     summary.payrolls.forEach(p => { empProjectHours[p.employeeId] = {}; });
 
-    ASMS.Store.getAll('tasks')
-      .filter(t => !t.parentId && t.assigneeId && t.projectId && empProjectHours[t.assigneeId])
+    const allTasks   = ASMS.Store.getAll('tasks');
+    const taskById   = Object.fromEntries(allTasks.map(t => [t.id, t]));
+
+    // Các parent task đã có giờ được ghi ở công đoạn — bỏ qua giờ của task cha đó
+    const parentIdsWithStepHours = new Set(
+      allTasks.filter(t => t.parentId && t.assigneeId && ((t.actualHours || 0) + (t.estimatedHours || 0)) > 0)
+        .map(t => t.parentId)
+    );
+
+    allTasks
+      .filter(t => t.assigneeId && empProjectHours[t.assigneeId] && (
+        // Công đoạn có giờ
+        (t.parentId && (type === 'final' ? (t.actualHours || t.estimatedHours || 0) : (t.estimatedHours || 0)) > 0) ||
+        // Task độc lập (không có công đoạn nào ghi giờ)
+        (!t.parentId && !parentIdsWithStepHours.has(t.id))
+      ))
       .forEach(task => {
-        const active = isInMonth(task.startDate) || isInMonth(task.dueDate) || isInMonth(task.completedDate);
+        // Subtask kế thừa projectId từ task cha nếu chưa có
+        const projectId = task.projectId || (task.parentId ? taskById[task.parentId]?.projectId : null);
+        if (!projectId) return;
+
+        // Subtask không có ngày riêng → dùng ngày của task cha để xác định tháng
+        const dateSrc   = (task.startDate || task.dueDate || task.completedDate)
+          ? task : (task.parentId ? taskById[task.parentId] : task);
+        const active    = isInMonth(dateSrc.startDate) || isInMonth(dateSrc.dueDate) || isInMonth(dateSrc.completedDate);
         if (!active) return;
+
         const hours = type === 'final'
           ? (task.actualHours || task.estimatedHours || 0)
           : (task.estimatedHours || 0);
         if (hours <= 0) return;
-        empProjectHours[task.assigneeId][task.projectId] =
-          (empProjectHours[task.assigneeId][task.projectId] || 0) + hours;
+
+        empProjectHours[task.assigneeId][projectId] =
+          (empProjectHours[task.assigneeId][projectId] || 0) + hours;
       });
 
     // Allocate each employee's cost proportionally across their projects

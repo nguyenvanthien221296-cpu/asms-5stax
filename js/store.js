@@ -47,15 +47,36 @@ ASMS.Store = (() => {
   // Tải dữ liệu ban đầu + gắn realtime listener trong 1 lần.
   // Trả về Promise resolve khi TẤT CẢ collection đã có snapshot đầu tiên.
   let _syncStarted = false;
-  function _startSync() {
+  function _startSync(userCtx) {
     const d = _db();
     if (!d) return Promise.reject(new Error('Firestore chưa sẵn sàng'));
     if (_syncStarted) return Promise.resolve();
     _syncStarted = true;
 
+    // Xây query phù hợp với phân quyền row-level của user.
+    // userCtx = null → chạy ở chế độ seed (chưa có user) → tải tất cả.
+    const empId            = userCtx && userCtx.employeeId;
+    const isAdmin          = !userCtx || userCtx.isAdmin;
+    const canEditCustomers = isAdmin  || (userCtx && userCtx.canEditCustomers);
+    const isScoped         = !!(userCtx && userCtx.scoped && !isAdmin);
+
+    function _buildQuery(name) {
+      const base = d.collection(name);
+      // Customers: staff (không có quyền edit) chỉ thấy KH mình phụ trách.
+      if (name === 'customers' && empId && !canEditCustomers) {
+        return base.where('assignedStaffIds', 'array-contains', empId);
+      }
+      // Tasks (scoped user): chỉ tải task mà empId nằm trong assignedIds.
+      // (Non-scoped / admin: tải tất cả — behaviour hiện tại giữ nguyên.)
+      if (name === 'tasks' && isScoped && empId) {
+        return base.where('assignedIds', 'array-contains', empId);
+      }
+      return base;
+    }
+
     return Promise.all(COLLECTIONS.map(name => new Promise((resolve) => {
       let first = true;
-      d.collection(name).onSnapshot(snap => {
+      _buildQuery(name).onSnapshot(snap => {
         data[name] = snap.docs.map(doc => doc.data());
         if (first) {
           first = false;
@@ -191,6 +212,30 @@ ASMS.Store = (() => {
     }
   }
 
+  // Tính assignedIds của 1 task từ các field liên quan (dùng để filter query & Rules).
+  function _computeAssignedIds(task) {
+    const ids = new Set();
+    if (task.assigneeId) ids.add(task.assigneeId);
+    (task.followers || []).filter(Boolean).forEach(f => ids.add(f));
+    return [...ids];
+  }
+
+  // Cập nhật assignedIds của task cha khi subtask thay đổi assignee.
+  function _updateParentAssignedIds(parentId) {
+    if (!parentId) return;
+    const idx = (data.tasks || []).findIndex(t => t.id === parentId);
+    if (idx === -1) return;
+    const parent = data.tasks[idx];
+    const subtaskAssignees = data.tasks
+      .filter(t => t.parentId === parentId && t.assigneeId)
+      .map(t => t.assigneeId);
+    const merged = [...new Set([..._computeAssignedIds(parent), ...subtaskAssignees])];
+    if (JSON.stringify(merged.sort()) !== JSON.stringify((parent.assignedIds || []).slice().sort())) {
+      data.tasks[idx] = { ...parent, assignedIds: merged, updatedAt: new Date().toISOString() };
+      _fsSet('tasks', data.tasks[idx]);
+    }
+  }
+
   function add(collection, item) {
     if (!_canWrite(collection, item && item.id)) { _denyWrite(); return null; }
     ensureCollection(collection);
@@ -219,6 +264,22 @@ ASMS.Store = (() => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
+    // Tasks: đảm bảo assignedIds và customerName luôn có mặt
+    if (collection === 'tasks') {
+      if (!newItem.assignedIds || !newItem.assignedIds.length) {
+        newItem.assignedIds = _computeAssignedIds(newItem);
+      }
+      if (!newItem.customerName) {
+        if (newItem.customerId) {
+          const _cust = (data.customers || []).find(c => c.id === newItem.customerId);
+          if (_cust) newItem.customerName = _cust.name || _cust.companyName || '';
+        } else if (newItem.parentId) {
+          const _par = (data.tasks || []).find(t => t.id === newItem.parentId);
+          if (_par) newItem.customerName = _par.customerName || '';
+        }
+      }
+    }
+
     data[collection].push(newItem);
     saveToStorage();
     _fsSet(collection, newItem);
@@ -226,6 +287,7 @@ ASMS.Store = (() => {
     // Trigger rollup if task is a subtask
     if (collection === 'tasks' && newItem.parentId) {
       rollupProgress(newItem.parentId);
+      _updateParentAssignedIds(newItem.parentId);
     }
 
     return newItem;
@@ -243,16 +305,34 @@ ASMS.Store = (() => {
       ...updates,
       updatedAt: new Date().toISOString()
     };
+
+    // Tasks: tái tính assignedIds khi assignee / followers thay đổi (phải trước _fsSet)
+    if (collection === 'tasks') {
+      const _needsRecompute = ['assigneeId', 'followers'].some(k => k in updates);
+      if (_needsRecompute) {
+        const _subAssignees = (data.tasks || [])
+          .filter(t => t.parentId === id && t.assigneeId)
+          .map(t => t.assigneeId);
+        data[collection][index].assignedIds = [
+          ...new Set([..._computeAssignedIds(data[collection][index]), ..._subAssignees])
+        ];
+      }
+    }
+
     saveToStorage();
     _fsSet(collection, data[collection][index]);
 
     // Trigger rollup if task is a subtask
     if (collection === 'tasks') {
-      if (data[collection][index].parentId) {
-        rollupProgress(data[collection][index].parentId);
+      const _upd = data[collection][index];
+      if (_upd.parentId) {
+        rollupProgress(_upd.parentId);
+        if (['assigneeId', 'followers'].some(k => k in updates)) {
+          _updateParentAssignedIds(_upd.parentId);
+        }
       }
       // If parentId was changed/cleared
-      if (originalItem.parentId && originalItem.parentId !== data[collection][index].parentId) {
+      if (originalItem.parentId && originalItem.parentId !== _upd.parentId) {
         rollupProgress(originalItem.parentId);
       }
     }
@@ -316,14 +396,14 @@ ASMS.Store = (() => {
 
     // Customers
     data.customers = [
-      { id: 'KH-001', name: 'Công ty TNHH ABC Logistics', taxCode: '0312345678', address: '123 Nguyễn Huệ, Q.1, TP.HCM', phone: '028-1234-5678', email: 'ketoan@abclogistics.vn', contactPerson: 'Nguyễn Văn An', contractStatus: 'active', contractStart: '2025-01-01', contractEnd: '2025-12-31', monthlyFee: 8000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm'], notes: 'Khách hàng VIP', createdAt: '2025-01-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
-      { id: 'KH-002', name: 'Công ty CP Thương Mại Hoàng Long', taxCode: '0312345679', address: '456 Lê Lợi, Q.3, TP.HCM', phone: '028-2345-6789', email: 'info@hoanglong.com', contactPerson: 'Trần Thị Bình', contractStatus: 'active', contractStart: '2025-03-01', contractEnd: '2026-02-28', monthlyFee: 12000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế'], notes: '', createdAt: '2025-03-01T00:00:00', updatedAt: '2026-04-15T00:00:00' },
-      { id: 'KH-003', name: 'Cửa hàng Thời trang Minh Anh', taxCode: '0312345680', address: '789 Hai Bà Trưng, Q.1, TP.HCM', phone: '028-3456-7890', email: 'minhanh@gmail.com', contactPerson: 'Lê Minh Anh', contractStatus: 'active', contractStart: '2025-06-01', contractEnd: '2026-05-31', monthlyFee: 5000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: 'Hộ kinh doanh nhỏ', createdAt: '2025-06-01T00:00:00', updatedAt: '2026-03-10T00:00:00' },
-      { id: 'KH-004', name: 'Công ty TNHH Xây dựng Phú Thịnh', taxCode: '0312345681', address: '321 Cách Mạng Tháng 8, Q.10, TP.HCM', phone: '028-4567-8901', email: 'phuthinh@email.vn', contactPerson: 'Phạm Đức Phú', contractStatus: 'active', contractStart: '2025-02-01', contractEnd: '2026-01-31', monthlyFee: 15000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế', 'Hoàn thuế GTGT'], notes: 'Công ty xây dựng lớn, nhiều hóa đơn', createdAt: '2025-02-01T00:00:00', updatedAt: '2026-05-20T00:00:00' },
-      { id: 'KH-005', name: 'Nhà hàng Sài Gòn Xanh', taxCode: '0312345682', address: '654 Điện Biên Phủ, Q.Bình Thạnh, TP.HCM', phone: '028-5678-9012', email: 'saigonxanh@gmail.com', contactPerson: 'Hoàng Thị Lan', contractStatus: 'active', contractStart: '2025-04-01', contractEnd: '2026-03-31', monthlyFee: 6000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: '', createdAt: '2025-04-01T00:00:00', updatedAt: '2026-02-28T00:00:00' },
-      { id: 'KH-006', name: 'Công ty TNHH Phần mềm TechViet', taxCode: '0312345683', address: '99 Nguyễn Thị Minh Khai, Q.1, TP.HCM', phone: '028-6789-0123', email: 'hr@techviet.io', contactPerson: 'Đỗ Quang Huy', contractStatus: 'active', contractStart: '2025-05-01', contractEnd: '2026-04-30', monthlyFee: 10000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế'], notes: 'Công ty IT, nhiều nhân viên', createdAt: '2025-05-01T00:00:00', updatedAt: '2026-05-15T00:00:00' },
-      { id: 'KH-007', name: 'Công ty CP Du lịch Sao Việt', taxCode: '0312345684', address: '222 Trần Hưng Đạo, Q.5, TP.HCM', phone: '028-7890-1234', email: 'booking@saoviet.vn', contactPerson: 'Vũ Thị Hồng', contractStatus: 'paused', contractStart: '2025-01-15', contractEnd: '2025-12-31', monthlyFee: 7000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: 'Tạm ngưng do dịch bệnh', createdAt: '2025-01-15T00:00:00', updatedAt: '2026-01-01T00:00:00' },
-      { id: 'KH-008', name: 'Công ty TNHH Nội thất Đẹp', taxCode: '0312345685', address: '555 Phan Xích Long, Q.Phú Nhuận, TP.HCM', phone: '028-8901-2345', email: 'info@noithatdep.vn', contactPerson: 'Ngô Văn Tùng', contractStatus: 'ended', contractStart: '2024-06-01', contractEnd: '2025-05-31', monthlyFee: 4000000, services: ['Kê khai thuế'], notes: 'Đã kết thúc hợp đồng', createdAt: '2024-06-01T00:00:00', updatedAt: '2025-06-01T00:00:00' },
+      { id: 'KH-001', name: 'Công ty TNHH ABC Logistics', taxCode: '0312345678', address: '123 Nguyễn Huệ, Q.1, TP.HCM', phone: '028-1234-5678', email: 'ketoan@abclogistics.vn', contactPerson: 'Nguyễn Văn An', contractStatus: 'active', contractStart: '2025-01-01', contractEnd: '2025-12-31', monthlyFee: 8000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm'], notes: 'Khách hàng VIP', assignedStaffIds: ['NV-001', 'NV-002', 'NV-003'], createdAt: '2025-01-01T00:00:00', updatedAt: '2026-05-01T00:00:00' },
+      { id: 'KH-002', name: 'Công ty CP Thương Mại Hoàng Long', taxCode: '0312345679', address: '456 Lê Lợi, Q.3, TP.HCM', phone: '028-2345-6789', email: 'info@hoanglong.com', contactPerson: 'Trần Thị Bình', contractStatus: 'active', contractStart: '2025-03-01', contractEnd: '2026-02-28', monthlyFee: 12000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế'], notes: '', assignedStaffIds: ['NV-001', 'NV-002', 'NV-003'], createdAt: '2025-03-01T00:00:00', updatedAt: '2026-04-15T00:00:00' },
+      { id: 'KH-003', name: 'Cửa hàng Thời trang Minh Anh', taxCode: '0312345680', address: '789 Hai Bà Trưng, Q.1, TP.HCM', phone: '028-3456-7890', email: 'minhanh@gmail.com', contactPerson: 'Lê Minh Anh', contractStatus: 'active', contractStart: '2025-06-01', contractEnd: '2026-05-31', monthlyFee: 5000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: 'Hộ kinh doanh nhỏ', assignedStaffIds: ['NV-001', 'NV-003'], createdAt: '2025-06-01T00:00:00', updatedAt: '2026-03-10T00:00:00' },
+      { id: 'KH-004', name: 'Công ty TNHH Xây dựng Phú Thịnh', taxCode: '0312345681', address: '321 Cách Mạng Tháng 8, Q.10, TP.HCM', phone: '028-4567-8901', email: 'phuthinh@email.vn', contactPerson: 'Phạm Đức Phú', contractStatus: 'active', contractStart: '2025-02-01', contractEnd: '2026-01-31', monthlyFee: 15000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế', 'Hoàn thuế GTGT'], notes: 'Công ty xây dựng lớn, nhiều hóa đơn', assignedStaffIds: ['NV-001', 'NV-002', 'NV-003'], createdAt: '2025-02-01T00:00:00', updatedAt: '2026-05-20T00:00:00' },
+      { id: 'KH-005', name: 'Nhà hàng Sài Gòn Xanh', taxCode: '0312345682', address: '654 Điện Biên Phủ, Q.Bình Thạnh, TP.HCM', phone: '028-5678-9012', email: 'saigonxanh@gmail.com', contactPerson: 'Hoàng Thị Lan', contractStatus: 'active', contractStart: '2025-04-01', contractEnd: '2026-03-31', monthlyFee: 6000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: '', assignedStaffIds: ['NV-001', 'NV-005'], createdAt: '2025-04-01T00:00:00', updatedAt: '2026-02-28T00:00:00' },
+      { id: 'KH-006', name: 'Công ty TNHH Phần mềm TechViet', taxCode: '0312345683', address: '99 Nguyễn Thị Minh Khai, Q.1, TP.HCM', phone: '028-6789-0123', email: 'hr@techviet.io', contactPerson: 'Đỗ Quang Huy', contractStatus: 'active', contractStart: '2025-05-01', contractEnd: '2026-04-30', monthlyFee: 10000000, services: ['Kê khai thuế', 'Sổ sách kế toán', 'BCTC năm', 'Tư vấn thuế'], notes: 'Công ty IT, nhiều nhân viên', assignedStaffIds: ['NV-001', 'NV-004'], createdAt: '2025-05-01T00:00:00', updatedAt: '2026-05-15T00:00:00' },
+      { id: 'KH-007', name: 'Công ty CP Du lịch Sao Việt', taxCode: '0312345684', address: '222 Trần Hưng Đạo, Q.5, TP.HCM', phone: '028-7890-1234', email: 'booking@saoviet.vn', contactPerson: 'Vũ Thị Hồng', contractStatus: 'paused', contractStart: '2025-01-15', contractEnd: '2025-12-31', monthlyFee: 7000000, services: ['Kê khai thuế', 'Sổ sách kế toán'], notes: 'Tạm ngưng do dịch bệnh', assignedStaffIds: ['NV-001'], createdAt: '2025-01-15T00:00:00', updatedAt: '2026-01-01T00:00:00' },
+      { id: 'KH-008', name: 'Công ty TNHH Nội thất Đẹp', taxCode: '0312345685', address: '555 Phan Xích Long, Q.Phú Nhuận, TP.HCM', phone: '028-8901-2345', email: 'info@noithatdep.vn', contactPerson: 'Ngô Văn Tùng', contractStatus: 'ended', contractStart: '2024-06-01', contractEnd: '2025-05-31', monthlyFee: 4000000, services: ['Kê khai thuế'], notes: 'Đã kết thúc hợp đồng', assignedStaffIds: ['NV-001'], createdAt: '2024-06-01T00:00:00', updatedAt: '2025-06-01T00:00:00' },
     ];
 
     // Sections (P2 — Nhóm mục tiêu trong từng dự án)
@@ -404,6 +484,7 @@ ASMS.Store = (() => {
       // --- Task 1 ---
       { 
         id: 'TASK-001', sectionId: 'SEC-002',
+        assignedIds: ['NV-002', 'NV-001', 'NV-003'], customerName: 'Công ty TNHH ABC Logistics',
         title: 'Kê khai thuế GTGT Tháng 5/2026 - ABC Logistics',
         description: 'Thực hiện thu thập hóa đơn, lập tờ khai thuế GTGT mẫu 01/GTGT gửi cơ quan thuế cho Công ty ABC Logistics', 
         customerId: 'KH-001', 
@@ -431,13 +512,14 @@ ASMS.Store = (() => {
         updatedAt: now.toISOString() 
       },
       // Sibling subtasks of Task 1
-      { id: 'SUB-001', title: 'Thu thập và phân loại hóa đơn đầu vào/đầu ra', parentId: 'TASK-001', assigneeId: 'NV-002', dueDate: daysAgo(2), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(5) },
-      { id: 'SUB-002', title: 'Nhập liệu chứng từ vào hệ thống MISA', parentId: 'TASK-001', assigneeId: 'NV-002', dueDate: daysLater(1), status: 'in_progress', progress: 60, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(5) },
-      { id: 'SUB-003', title: 'Lập tờ khai nháp và gửi khách hàng ký duyệt', parentId: 'TASK-001', assigneeId: 'NV-002', dueDate: daysLater(3), status: 'in_progress', progress: 20, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(5) },
+      { id: 'SUB-001', title: 'Thu thập và phân loại hóa đơn đầu vào/đầu ra', parentId: 'TASK-001', assigneeId: 'NV-002', assignedIds: ['NV-002', 'NV-001'], customerName: 'Công ty TNHH ABC Logistics', dueDate: daysAgo(2), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(5) },
+      { id: 'SUB-002', title: 'Nhập liệu chứng từ vào hệ thống MISA', parentId: 'TASK-001', assigneeId: 'NV-002', assignedIds: ['NV-002', 'NV-001'], customerName: 'Công ty TNHH ABC Logistics', dueDate: daysLater(1), status: 'in_progress', progress: 60, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(5) },
+      { id: 'SUB-003', title: 'Lập tờ khai nháp và gửi khách hàng ký duyệt', parentId: 'TASK-001', assigneeId: 'NV-002', assignedIds: ['NV-002', 'NV-001'], customerName: 'Công ty TNHH ABC Logistics', dueDate: daysLater(3), status: 'in_progress', progress: 20, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(5) },
 
       // --- Task 2 ---
       { 
         id: 'TASK-002', sectionId: 'SEC-004',
+        assignedIds: ['NV-003', 'NV-001', 'NV-002'], customerName: 'Công ty CP Thương Mại Hoàng Long',
         title: 'Quyết toán sổ sách T4/2026 - Hoàng Long', 
         description: 'Kiểm tra khớp số liệu, lập tờ khai nháp cho Công ty Hoàng Long', 
         customerId: 'KH-002', 
@@ -464,13 +546,14 @@ ASMS.Store = (() => {
         updatedAt: now.toISOString() 
       },
       // Subtasks of Task 2
-      { id: 'SUB-004', title: 'Đối chiếu số dư tài khoản ngân hàng và tiền mặt', parentId: 'TASK-002', assigneeId: 'NV-003', dueDate: daysAgo(10), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(15) },
-      { id: 'SUB-005', title: 'Khấu hao tài sản cố định và phân bổ công cụ dụng cụ', parentId: 'TASK-002', assigneeId: 'NV-003', dueDate: daysAgo(8), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(15) },
-      { id: 'SUB-006', title: 'Thực hiện bút toán kết chuyển doanh thu và xác định kết quả', parentId: 'TASK-002', assigneeId: 'NV-001', dueDate: daysAgo(1), status: 'in_progress', progress: 70, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(15) },
+      { id: 'SUB-004', title: 'Đối chiếu số dư tài khoản ngân hàng và tiền mặt', parentId: 'TASK-002', assigneeId: 'NV-003', assignedIds: ['NV-003', 'NV-001'], customerName: 'Công ty CP Thương Mại Hoàng Long', dueDate: daysAgo(10), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(15) },
+      { id: 'SUB-005', title: 'Khấu hao tài sản cố định và phân bổ công cụ dụng cụ', parentId: 'TASK-002', assigneeId: 'NV-003', assignedIds: ['NV-003', 'NV-001'], customerName: 'Công ty CP Thương Mại Hoàng Long', dueDate: daysAgo(8), status: 'completed', progress: 100, creatorId: 'NV-001', priority: 'medium', createdAt: daysAgo(15) },
+      { id: 'SUB-006', title: 'Thực hiện bút toán kết chuyển doanh thu và xác định kết quả', parentId: 'TASK-002', assigneeId: 'NV-001', assignedIds: ['NV-001'], customerName: 'Công ty CP Thương Mại Hoàng Long', dueDate: daysAgo(1), status: 'in_progress', progress: 70, creatorId: 'NV-001', priority: 'high', createdAt: daysAgo(15) },
 
       // --- Task 3 ---
       { 
         id: 'TASK-003', sectionId: 'SEC-008',
+        assignedIds: ['NV-003', 'NV-001'], customerName: 'Cửa hàng Thời trang Minh Anh',
         title: 'Nhập liệu sổ sách T5/2026 - Minh Anh', 
         description: 'Nhập hóa đơn bán lẻ của Cửa hàng Thời trang Minh Anh', 
         customerId: 'KH-003', 
@@ -494,12 +577,13 @@ ASMS.Store = (() => {
         createdAt: daysAgo(3) + 'T08:00:00', 
         updatedAt: now.toISOString() 
       },
-      { id: 'SUB-007', title: 'Phân loại hóa đơn bán lẻ theo ngày', parentId: 'TASK-003', assigneeId: 'NV-003', dueDate: daysAgo(1), status: 'completed', progress: 100, creatorId: 'NV-003', priority: 'low', createdAt: daysAgo(3) },
-      { id: 'SUB-008', title: 'Nhập liệu lên file excel kế toán nội bộ', parentId: 'TASK-003', assigneeId: 'NV-003', dueDate: daysLater(5), status: 'pending', progress: 0, creatorId: 'NV-003', priority: 'medium', createdAt: daysAgo(3) },
+      { id: 'SUB-007', title: 'Phân loại hóa đơn bán lẻ theo ngày', parentId: 'TASK-003', assigneeId: 'NV-003', assignedIds: ['NV-003'], customerName: 'Cửa hàng Thời trang Minh Anh', dueDate: daysAgo(1), status: 'completed', progress: 100, creatorId: 'NV-003', priority: 'low', createdAt: daysAgo(3) },
+      { id: 'SUB-008', title: 'Nhập liệu lên file excel kế toán nội bộ', parentId: 'TASK-003', assigneeId: 'NV-003', assignedIds: ['NV-003'], customerName: 'Cửa hàng Thời trang Minh Anh', dueDate: daysLater(5), status: 'pending', progress: 0, creatorId: 'NV-003', priority: 'medium', createdAt: daysAgo(3) },
 
       // --- Task 4 ---
       { 
         id: 'TASK-004', sectionId: 'SEC-006',
+        assignedIds: ['NV-001', 'NV-002', 'NV-003'], customerName: 'Công ty TNHH Xây dựng Phú Thịnh',
         title: 'Hồ sơ Hoàn Thuế GTGT - Phú Thịnh', 
         description: 'Rà soát chứng từ hoàn thuế giá trị gia tăng cho dự án xây dựng Công trình Phú Thịnh', 
         customerId: 'KH-004', 
@@ -527,6 +611,7 @@ ASMS.Store = (() => {
       // --- Task 5 (Completed) ---
       { 
         id: 'TASK-005', sectionId: 'SEC-009',
+        assignedIds: ['NV-004', 'NV-001'], customerName: 'Công ty TNHH Phần mềm TechViet',
         title: 'Quyết toán thuế TNCN Q1/2026 - TechViet', 
         description: 'Kê khai tờ khai quyết toán thuế thu nhập cá nhân quý 1 cho cán bộ nhân viên Công ty TechViet', 
         customerId: 'KH-006', 
@@ -556,6 +641,7 @@ ASMS.Store = (() => {
       // --- Task 6 ---
       { 
         id: 'TASK-006', sectionId: 'SEC-008',
+        assignedIds: ['NV-005', 'NV-001'], customerName: 'Nhà hàng Sài Gòn Xanh',
         title: 'Nhập liệu sổ sách T5/2026 - Sài Gòn Xanh', 
         description: 'Nhập liệu hóa đơn mua vào hàng ngày của Nhà hàng Sài Gòn Xanh', 
         customerId: 'KH-005', 
@@ -1058,12 +1144,13 @@ ASMS.Store = (() => {
   }
 
   // Initialize — BẤT ĐỒNG BỘ: tải Firestore -> RAM, seed lần đầu nếu DB trống.
-  async function init() {
+  // userCtx = { employeeId, isAdmin, canEditCustomers, scoped } từ Auth.fetchRolesContext().
+  async function init(userCtx) {
     // Cache cục bộ để có fallback offline
     loadFromStorage();
 
     try {
-      await _startSync(); // tải toàn bộ collection từ Firestore + gắn realtime
+      await _startSync(userCtx); // tải collection từ Firestore (filtered nếu cần) + gắn realtime
     } catch (e) {
       console.error('[Store] Không kết nối được Firestore, dùng cache offline:', e);
       // Vẫn cho app chạy bằng dữ liệu cache (chỉ đọc) nếu mất mạng

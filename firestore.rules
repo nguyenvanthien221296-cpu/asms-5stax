@@ -1,30 +1,78 @@
 rules_version = '2';
 
 // ============================================================
-//  5S Tax / ASMS — Firestore Security Rules (RBAC động, đa vai trò)
+//  5S Tax / ASMS — Firestore Security Rules (RBAC + Row-Level)
 // ============================================================
-//  Quyền TỔNG HỢP của mỗi user lưu sẵn ở roles/{uid}:
-//    { permissions: { module: {view,edit} }, actions:[...], isAdmin:bool }
-//  do app tính (union nhiều vai trò) và CHỈ admin ghi.
-//  Rules chỉ đọc roles/{uid} -> đơn giản, nhanh, hỗ trợ đa vai trò.
+//  Tầng 1 (Module-level): quyền tổng hợp lưu ở roles/{uid}.
+//  Tầng 2 (Row-level):
+//    customers  → chỉ đọc KH có empId trong assignedStaffIds
+//                 (ngoại trừ canEdit('customers') = manager/admin).
+//    tasks      → non-scoped: đọc tất cả; scoped: chỉ assignedIds.
+//    notifications → chỉ đọc/sửa thông báo của chính mình.
+//    activityLogs  → ghi tự do (immutable); đọc chỉ admin/system.
 // ============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
+    // ── Helpers cơ bản ───────────────────────────────────────────
+    function signedIn()  { return request.auth != null; }
+
     function hasPerms() {
-      return signedIn() && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
+      return signedIn()
+          && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
     }
+
     function perms() {
       return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data;
     }
-    function isAdmin() { return hasPerms() && perms().isAdmin == true; }
+
+    function isAdmin()    { return hasPerms() && perms().isAdmin == true; }
+
     function canView(m) {
-      return isAdmin() || (hasPerms() && perms().permissions[m].view == true);
+      return isAdmin()
+          || (hasPerms() && perms().permissions[m].view == true);
     }
+
     function canEdit(m) {
-      return isAdmin() || (hasPerms() && perms().permissions[m].edit == true);
+      return isAdmin()
+          || (hasPerms() && perms().permissions[m].edit == true);
+    }
+
+    // employeeId từ roles/{uid} (được ghi bởi _writeRolesDoc trong auth.js)
+    function myEmpId() {
+      return hasPerms() ? perms().employeeId : null;
+    }
+
+    // ── Row-level: Customers ─────────────────────────────────────
+    // Được đọc nếu: canEdit (manager/admin thấy tất cả)
+    //            HOẶC: empId nằm trong assignedStaffIds của KH đó
+    function canReadCustomer() {
+      return canEdit('customers')
+          || (myEmpId() != null
+              && resource.data.assignedStaffIds != null
+              && resource.data.assignedStaffIds.hasAny([myEmpId()]));
+    }
+
+    // ── Row-level: Tasks ─────────────────────────────────────────
+    // Non-scoped user: thấy tất cả (behaviour hiện tại giữ nguyên).
+    // Scoped user: chỉ thấy task có empId trong assignedIds
+    //              HOẶC task thuộc dự án trong scopedProjectIds.
+    function canReadTask() {
+      return isAdmin()
+          || !perms().scoped
+          || (myEmpId() != null
+              && resource.data.assignedIds != null
+              && resource.data.assignedIds.hasAny([myEmpId()]))
+          || (perms().scopedProjectIds != null
+              && resource.data.projectId != null
+              && perms().scopedProjectIds.hasAny([resource.data.projectId]));
+    }
+
+    // ── Row-level: Notifications ─────────────────────────────────
+    // Chỉ đọc/sửa thông báo của chính mình (userId = empId của mình).
+    function isMyNotification() {
+      return myEmpId() != null && resource.data.userId == myEmpId();
     }
 
     // ── Vai trò người dùng (quyền tổng hợp) ─────────────────────
@@ -32,39 +80,57 @@ service cloud.firestore {
       allow read:  if signedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if isAdmin();
     }
-    // ── Định nghĩa vai trò: ai đăng nhập cũng đọc (UI), chỉ admin ghi ──
+
+    // Định nghĩa vai trò: ai đăng nhập cũng đọc (UI); chỉ admin ghi.
     match /roleDefinitions/{id} {
       allow read:  if signedIn();
       allow write: if isAdmin();
     }
-    // ── Hồ sơ user: đọc khi đăng nhập; sửa hồ sơ mình hoặc người quản trị hệ thống ──
+
+    // Hồ sơ user.
     match /users/{id} {
       allow read:   if signedIn();
       allow create: if canEdit('system');
-      allow update: if canEdit('system') || (signedIn() && resource.data.authUid == request.auth.uid);
+      allow update: if canEdit('system')
+                 || (signedIn() && resource.data.authUid == request.auth.uid);
       allow delete: if isAdmin();
     }
 
     // ── PHÂN HỆ: Công việc & Dự án ──────────────────────────────
-    match /tasks/{id}            { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+    match /tasks/{id} {
+      allow read:   if canView('operations') && canReadTask();
+      allow create: if canEdit('operations');
+      allow update: if canEdit('operations') && canReadTask();
+      allow delete: if canEdit('operations') && (isAdmin() || canReadTask());
+    }
+
     match /sections/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
     match /projects/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
     match /projectTemplates/{id} { allow read: if canView('operations'); allow write: if canEdit('operations'); }
 
     // ── PHÂN HỆ: Khách hàng ─────────────────────────────────────
-    match /customers/{id} { allow read: if canView('customers'); allow write: if canEdit('customers'); }
-    match /risks/{id}     { allow read: if canView('customers'); allow write: if canEdit('customers'); }
+    match /customers/{id} {
+      allow read:   if canView('customers') && canReadCustomer();
+      allow create: if canEdit('customers');
+      allow update: if canEdit('customers') && canReadCustomer();
+      allow delete: if isAdmin();
+    }
+
+    match /risks/{id} {
+      allow read:  if canView('customers') && canReadCustomer();
+      allow write: if canEdit('customers');
+    }
 
     // ── PHÂN HỆ: Tài chính ──────────────────────────────────────
-    match /invoices/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
-    match /expenses/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
-    match /payments/{id}              { allow read: if canView('finance'); allow write: if canEdit('finance'); }
-    match /categories/{id}            { allow read: if canView('finance'); allow write: if canEdit('finance'); }
-    match /revenuePlans/{id}          { allow read: if canView('finance'); allow write: if canEdit('finance'); }
-    match /projectCostAllocations/{id}{ allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /invoices/{id}               { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /expenses/{id}               { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /payments/{id}               { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /categories/{id}             { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /revenuePlans/{id}           { allow read: if canView('finance'); allow write: if canEdit('finance'); }
+    match /projectCostAllocations/{id} { allow read: if canView('finance'); allow write: if canEdit('finance'); }
 
     // ── PHÂN HỆ: Lương & Nhân sự ────────────────────────────────
-    // employees: cho mọi người ĐỌC (để hiện tên người được giao việc); chỉ HR sửa.
+    // employees: mọi người đọc (để hiện tên assignee); chỉ HR sửa.
     match /employees/{id}             { allow read: if signedIn();        allow write: if canEdit('payroll'); }
     match /salaryComponents/{id}      { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
     match /employeeSalaryDetails/{id} { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
@@ -78,9 +144,22 @@ service cloud.firestore {
     match /taxObligationConfigs/{id} { allow read: if canView('tax'); allow write: if canEdit('tax'); }
     match /taxFilings/{id}           { allow read: if canView('tax'); allow write: if canEdit('tax'); }
 
-    // ── XUYÊN SUỐT: nhật ký & thông báo (mọi user đăng nhập) ────
-    match /activityLogs/{id}  { allow read, write: if signedIn(); }
-    match /notifications/{id} { allow read, write: if signedIn(); }
+    // ── XUYÊN SUỐT: Nhật ký hệ thống ────────────────────────────
+    // Ghi tự do (mọi user tạo log), KHÔNG cho sửa/xóa (immutable).
+    // Đọc: chỉ admin / người có quyền xem hệ thống.
+    match /activityLogs/{id} {
+      allow read:          if canView('system') || isAdmin();
+      allow create:        if signedIn();
+      allow update, delete: if false;
+    }
 
+    // ── XUYÊN SUỐT: Thông báo ────────────────────────────────────
+    // Chỉ đọc/sửa thông báo của chính mình; tạo mới tự do.
+    match /notifications/{id} {
+      allow read:   if signedIn() && isMyNotification();
+      allow create: if signedIn();
+      allow update: if signedIn() && isMyNotification();
+      allow delete: if signedIn() && isMyNotification();
+    }
   }
 }

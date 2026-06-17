@@ -34,8 +34,13 @@ ASMS.App = (() => {
 
   // Tải dữ liệu (sau khi đã đăng nhập) + dựng session theo vai trò, rồi vào app
   async function bootIntoApp() {
+    // Đọc roles/{uid} trước để biết quyền user → Store dùng filtered queries đúng.
+    const _fbAuth = window.ASMS.fb && window.ASMS.fb.auth;
+    const _fbUid  = _fbAuth && _fbAuth.currentUser && _fbAuth.currentUser.uid;
+    const userCtx = _fbUid ? await ASMS.Auth.fetchRolesContext(_fbUid) : null;
+
     try {
-      await ASMS.Store.init();
+      await ASMS.Store.init(userCtx);
     } catch (e) {
       console.error('[App] Lỗi khởi tạo dữ liệu:', e);
       alert('Không kết nối được cơ sở dữ liệu (Firestore). Kiểm tra mạng hoặc Security Rules rồi tải lại trang.');

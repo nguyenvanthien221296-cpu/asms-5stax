@@ -951,3 +951,89 @@
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
 }
+
+/* ─── Multi-select người làm (Assignee) ─────────────────────────── */
+.ms-people { position: relative; }
+.ms-control {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  min-height: 40px; padding: 5px 8px;
+  border: 1px solid var(--color-border); border-radius: 6px;
+  background: var(--color-bg); cursor: text;
+}
+.ms-control:focus-within { border-color: var(--color-accent); }
+.ms-chips { display: contents; }
+.ms-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 6px 2px 3px; border-radius: 14px;
+  background: var(--color-card-bg); border: 1px solid var(--color-border);
+  font-size: 0.78rem; font-weight: 500;
+}
+.ms-chip-x { width: 13px; height: 13px; cursor: pointer; color: var(--color-text-tertiary); }
+.ms-chip-x:hover { color: var(--color-danger); }
+.ms-search {
+  flex: 1; min-width: 120px; border: none; outline: none; background: transparent;
+  font-size: 0.85rem; color: var(--color-text-primary); padding: 4px 2px;
+}
+.ms-dropdown {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50;
+  background: var(--color-card-bg); border: 1px solid var(--color-border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  overflow: hidden;
+}
+.ms-options { max-height: 220px; overflow-y: auto; padding: 4px; }
+.ms-opt {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 6px; cursor: pointer;
+}
+.ms-opt:hover { background: var(--color-bg); }
+.ms-opt.selected { background: var(--color-accent-bg, rgba(88,166,255,0.12)); }
+.ms-opt-name { flex: 1; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-opt-tag {
+  font-size: 0.68rem; padding: 1px 6px; border-radius: 8px;
+  background: var(--color-bg); color: var(--color-text-tertiary); border: 1px solid var(--color-border);
+}
+.ms-opt-check { width: 15px; height: 15px; color: var(--color-accent); flex-shrink: 0; }
+.ms-empty { padding: 12px 8px; text-align: center; font-size: 0.8rem; color: var(--color-text-tertiary); }
+.ms-cond {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px; border-top: 1px solid var(--color-border);
+  background: var(--color-bg); font-size: 0.78rem; color: var(--color-text-secondary);
+}
+.ms-cond-sel {
+  flex: 1; min-width: 0; padding: 4px 6px; font-size: 0.78rem;
+  border: 1px solid var(--color-border); border-radius: 5px;
+  background: var(--color-card-bg); color: var(--color-text-primary);
+}
+
+/* ─── Subscriber list (Người theo dõi) ──────────────────────────── */
+.subs-list {
+  display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--color-border); border-radius: 6px;
+  background: var(--color-bg); padding: 5px; min-height: 40px;
+}
+.subs-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 4px 6px; border-radius: 6px;
+}
+.subs-row:hover { background: var(--color-card-bg); }
+.subs-row-main { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; overflow: hidden; }
+.subs-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border: none; border-radius: 5px;
+  background: transparent; color: var(--color-text-tertiary); cursor: pointer; flex-shrink: 0;
+}
+.subs-x:hover { background: var(--color-danger-bg, rgba(248,81,73,0.12)); color: var(--color-danger); }
+.subs-empty { padding: 8px; text-align: center; font-size: 0.8rem; color: var(--color-text-tertiary); }
+.subs-add-wrap { position: relative; margin-top: 6px; }
+.subs-add-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border: 1px dashed var(--color-border); border-radius: 6px;
+  background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 0.8rem;
+}
+.subs-add-btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.subs-popover {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 50; width: 280px;
+  background: var(--color-card-bg); border: 1px solid var(--color-border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); overflow: hidden;
+}
+.subs-popover .ms-options { max-height: 200px; }
