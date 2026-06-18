@@ -47,6 +47,12 @@ ASMS.App = (() => {
       return;
     }
 
+    // Bootstrap: Firestore trống, chưa có user nào → hiện màn setup admin đầu tiên
+    if (!ASMS.Store.getAll('users').length) {
+      showBootstrap();
+      return;
+    }
+
     const profile = ASMS.Auth.resolveProfile();
     if (!profile || profile.blocked) {
       await ASMS.Auth.logout();
@@ -71,6 +77,62 @@ ASMS.App = (() => {
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem(THEME_KEY, next);
+  }
+
+  function showBootstrap() {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app-screen').classList.add('hidden');
+    const fb = window.ASMS.fb && window.ASMS.fb.auth;
+    const email = fb && fb.currentUser ? fb.currentUser.email : '';
+    const overlay = document.createElement('div');
+    overlay.id = 'bootstrap-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:var(--color-bg);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    overlay.innerHTML = `
+      <div class="login-card" style="max-width:440px;width:100%;padding:32px;">
+        <div class="login-logo" style="margin-bottom:24px;">
+          <div class="login-logo__icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><line x1="4" x2="20" y1="10" y2="10"/><line x1="10" x2="10" y1="4" y2="20"/></svg>
+          </div>
+          <h1>5S Tax</h1>
+        </div>
+        <h2 style="font-size:1.1rem;font-weight:600;margin-bottom:8px;">Thiết lập lần đầu</h2>
+        <p style="color:var(--color-text-secondary);font-size:0.85rem;margin-bottom:20px;">
+          Tài khoản <strong>${email}</strong> sẽ được gán quyền Quản trị viên.
+        </p>
+        <div class="form-group">
+          <label class="form-label">Họ và tên *</label>
+          <input type="text" id="bootstrap-name" class="form-input" placeholder="Ví dụ: Nguyễn Văn A" autofocus>
+        </div>
+        <div id="bootstrap-error" style="display:none;margin-top:8px;padding:8px 12px;background:var(--color-danger-bg);border:1px solid var(--color-danger);border-radius:8px;font-size:0.82rem;color:var(--color-danger);"></div>
+        <button id="bootstrap-btn" class="btn btn--primary" style="width:100%;margin-top:16px;padding:12px;font-size:0.9rem;font-weight:600;border-radius:10px;">
+          Bắt đầu sử dụng
+        </button>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    async function doBootstrap() {
+      const name   = document.getElementById('bootstrap-name').value.trim();
+      const errEl  = document.getElementById('bootstrap-error');
+      const btn    = document.getElementById('bootstrap-btn');
+      errEl.style.display = 'none';
+      if (!name) { errEl.textContent = 'Vui lòng nhập họ và tên.'; errEl.style.display = 'block'; return; }
+      btn.disabled = true; btn.textContent = 'Đang thiết lập...';
+      const result = await ASMS.Auth.bootstrapFirstAdmin(name);
+      if (result.error) {
+        errEl.textContent = result.error; errEl.style.display = 'block';
+        btn.disabled = false; btn.textContent = 'Bắt đầu sử dụng';
+        return;
+      }
+      overlay.remove();
+      const profile = ASMS.Auth.resolveProfile();
+      if (profile && !profile.blocked) {
+        showApp();
+        ASMS.Utils.showNotification(`Chào mừng, ${profile.fullName}! Hệ thống đã sẵn sàng.`, 'success');
+      }
+    }
+
+    document.getElementById('bootstrap-btn').addEventListener('click', doBootstrap);
+    document.getElementById('bootstrap-name').addEventListener('keydown', e => { if (e.key === 'Enter') doBootstrap(); });
   }
 
   function showLogin() {

@@ -319,6 +319,76 @@ ASMS.Auth = (() => {
     return [...(ROLE_PERMISSIONS[role] || [])];
   }
 
+  // ─── BOOTSTRAP: Tạo admin đầu tiên khi Firestore trống ──────────
+  // Gọi khi users collection rỗng; không cần admin hiện hành (bootstrap rules cho phép).
+  async function bootstrapFirstAdmin(fullName) {
+    const fb = _auth();
+    if (!fb || !fb.currentUser) return { error: 'Chưa đăng nhập.' };
+    const db = window.ASMS.fb && window.ASMS.fb.db;
+    if (!db) return { error: 'Firestore chưa sẵn sàng.' };
+
+    const email = fb.currentUser.email.toLowerCase();
+    const uid   = fb.currentUser.uid;
+
+    // Tìm vai trò admin trong roleDefinitions (đã được ensureDefaults tạo trong RAM)
+    const adminRoleDef = (ASMS.Store.getAll('roleDefinitions') || []).find(r => r.isAdmin);
+    const adminRoleId  = adminRoleDef ? adminRoleDef.id : null;
+    const initials     = fullName.split(' ').slice(-2).map(w => w[0] || '').join('').toUpperCase() || 'AD';
+
+    // Tạo hồ sơ trong Store (RAM + Firestore qua bootstrap rule)
+    const newUser = ASMS.Store.add('users', {
+      username:           email.split('@')[0].replace(/[^a-z0-9._]/g, ''),
+      email,
+      phone:              '',
+      employeeCode:       '',
+      authUid:            uid,
+      fullName,
+      role:               'admin',
+      roles:              adminRoleId ? [adminRoleId] : [],
+      avatar:             initials,
+      color:              '#58a6ff',
+      employeeId:         null,
+      dateOfBirth:        '',
+      gender:             '',
+      nationalId:         '',
+      address:            '',
+      bankAccount:        '',
+      bankName:           '',
+      status:             'active',
+      emailVerified:      true,
+      mustChangePassword: false,
+      lastLoginAt:        new Date().toISOString()
+    });
+    if (!newUser) return { error: 'Không tạo được hồ sơ người dùng.' };
+
+    // Tính quyền hiệu lực và ghi roles/{uid} trực tiếp (bootstrap rule cho phép)
+    const eff = ASMS.Permissions.computeEffectiveForUser(newUser);
+    try {
+      await db.collection('roles').doc(uid).set({
+        isAdmin:         true,
+        employeeId:      null,
+        scoped:          false,
+        scopedProjectIds: [],
+        permissions:     eff.permissions || {}
+      });
+    } catch (e) {
+      console.error('[Auth] bootstrap ghi roles lỗi:', e);
+      return { error: 'Không ghi được quyền: ' + (e.message || e) };
+    }
+
+    // Đánh dấu bootstrap xong — tắt bootstrap rules từ đây trở đi
+    try {
+      await db.collection('config').doc('app_initialized').set({
+        at: new Date().toISOString(),
+        by: email
+      });
+    } catch (e) {
+      console.warn('[Auth] Không ghi được config/app_initialized:', e);
+    }
+
+    return { success: true, user: newUser };
+  }
+
   // ─── QUẢN LÝ NGƯỜI DÙNG (Admin only) ────────────────────────────
   // ASYNC: tạo tài khoản Firebase Auth + hồ sơ Firestore + vai trò.
   async function createUser({ email, phone, fullName, role, employeeId }) {
@@ -589,7 +659,7 @@ ASMS.Auth = (() => {
   }
 
   return {
-    init, signIn, resolveProfile, logout, updateOwnPassword,
+    init, signIn, resolveProfile, logout, updateOwnPassword, bootstrapFirstAdmin,
     getCurrentUser, isLoggedIn,
     hasRole, hasPermission, getPermissions,
     canView, canEdit, canDo, canPerform, canViewSection, canEditSection,

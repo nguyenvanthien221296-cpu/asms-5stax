@@ -18,6 +18,11 @@ service cloud.firestore {
     // ── Helpers cơ bản ───────────────────────────────────────────
     function signedIn()  { return request.auth != null; }
 
+    // Bootstrap: cho phép ghi admin đầu tiên khi config/app_initialized chưa tồn tại
+    function isBootstrap() {
+      return !exists(/databases/$(database)/documents/config/app_initialized);
+    }
+
     function hasPerms() {
       return signedIn()
           && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
@@ -75,22 +80,30 @@ service cloud.firestore {
       return myEmpId() != null && resource.data.userId == myEmpId();
     }
 
+    // Cấu hình hệ thống (kể cả bootstrap sentinel config/app_initialized)
+    match /config/{docId} {
+      allow read:  if signedIn();
+      allow write: if isAdmin() || (signedIn() && isBootstrap());
+    }
+
     // ── Vai trò người dùng (quyền tổng hợp) ─────────────────────
     match /roles/{uid} {
       allow read:  if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow write: if isAdmin();
+      // Bootstrap: được ghi roles của chính mình lần đầu (trước khi admin tồn tại)
+      allow write: if isAdmin() || (signedIn() && isBootstrap() && request.auth.uid == uid);
     }
 
-    // Định nghĩa vai trò: ai đăng nhập cũng đọc (UI); chỉ admin ghi.
+    // Định nghĩa vai trò: ai đăng nhập cũng đọc (UI); chỉ admin ghi (hoặc bootstrap).
     match /roleDefinitions/{id} {
       allow read:  if signedIn();
-      allow write: if isAdmin();
+      allow write: if isAdmin() || (signedIn() && isBootstrap());
     }
 
     // Hồ sơ user.
     match /users/{id} {
       allow read:   if signedIn();
-      allow create: if canEdit('system');
+      // Bootstrap: được tạo hồ sơ admin đầu tiên khi chưa có ai
+      allow create: if canEdit('system') || (signedIn() && isBootstrap());
       allow update: if canEdit('system')
                  || (signedIn() && resource.data.authUid == request.auth.uid);
       allow delete: if isAdmin();
@@ -106,7 +119,7 @@ service cloud.firestore {
 
     match /sections/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
     match /projects/{id}         { allow read: if canView('operations'); allow write: if canEdit('operations'); }
-    match /projectTemplates/{id} { allow read: if canView('operations'); allow write: if canEdit('operations'); }
+    match /projectTemplates/{id} { allow read: if canView('operations'); allow write: if canEdit('operations') || (signedIn() && isBootstrap()); }
 
     // ── PHÂN HỆ: Khách hàng ─────────────────────────────────────
     match /customers/{id} {
@@ -140,8 +153,8 @@ service cloud.firestore {
     match /timesheets/{id}            { allow read: if canView('payroll'); allow write: if canEdit('payroll'); }
 
     // ── PHÂN HỆ: Thuế ───────────────────────────────────────────
-    match /taxObligationTypes/{id}   { allow read: if canView('tax'); allow write: if canEdit('tax'); }
-    match /taxObligationConfigs/{id} { allow read: if canView('tax'); allow write: if canEdit('tax'); }
+    match /taxObligationTypes/{id}   { allow read: if canView('tax'); allow write: if canEdit('tax') || (signedIn() && isBootstrap()); }
+    match /taxObligationConfigs/{id} { allow read: if canView('tax'); allow write: if canEdit('tax') || (signedIn() && isBootstrap()); }
     match /taxFilings/{id}           { allow read: if canView('tax'); allow write: if canEdit('tax'); }
 
     // ── XUYÊN SUỐT: Nhật ký hệ thống ────────────────────────────

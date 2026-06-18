@@ -585,23 +585,8 @@ ASMS.Store = (() => {
   }
 
   function buildDefaultTaxConfigs() {
-    const full = (freq) => ([
-      { typeId: 'TAX-GTGT',    frequency: freq,        active: true },
-      { typeId: 'TAX-TNCN',    frequency: freq,        active: true },
-      { typeId: 'TAX-TNDN-TT', frequency: 'quarterly', active: true },
-      { typeId: 'TAX-HDON',    frequency: 'quarterly', active: true },
-      { typeId: 'TAX-MONBAI',  frequency: 'yearly',    active: true },
-      { typeId: 'TAX-BCTC',    frequency: 'yearly',    active: true },
-      { typeId: 'TAX-QTTNCN',  frequency: 'yearly',    active: true },
-    ]);
-    return [
-      { id: 'TXC-001', customerId: 'KH-001', obligations: full('monthly') },
-      { id: 'TXC-002', customerId: 'KH-002', obligations: full('monthly') },
-      { id: 'TXC-003', customerId: 'KH-003', obligations: full('quarterly') },
-      { id: 'TXC-004', customerId: 'KH-004', obligations: full('monthly') },
-      { id: 'TXC-005', customerId: 'KH-005', obligations: full('quarterly') },
-      { id: 'TXC-006', customerId: 'KH-006', obligations: full('monthly') },
-    ];
+    // Không có cấu hình mặc định — tạo theo từng khách hàng thực tế
+    return [];
   }
 
   // Đảm bảo các mẫu/danh mục mặc định tồn tại; chỉ ghi lên Firestore những bản GHI MỚI.
