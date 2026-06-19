@@ -87,13 +87,14 @@ ASMS.Store = (() => {
           window.dispatchEvent(new CustomEvent('asms:dataChanged', { detail: { collection: name } }));
         }
       }, err => {
-        // Bị Security Rules từ chối (vai trò không đủ) -> coi collection rỗng, KHÔNG vỡ app.
         if (err && err.code === 'permission-denied') {
-          console.warn('[FS] không có quyền đọc:', name, '(coi như rỗng)');
+          // Không đọc được từ Firestore → xóa cache cũ (tránh re-seed dữ liệu stale)
+          data[name] = [];
+          console.warn('[FS] không có quyền đọc:', name, '(đã xóa cache cũ)');
         } else {
           console.error('[FS] listen lỗi', name, err);
+          ensureCollection(name);
         }
-        ensureCollection(name);
         if (first) { first = false; resolve(); }
       });
     })));
