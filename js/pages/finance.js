@@ -203,6 +203,7 @@ ASMS.Pages.Finance = (() => {
                 <td>
                   <div style="display:flex;gap:var(--space-1);">
                     ${ASMS.Auth.canEdit('finance') ? `
+                    ${inv.status !== 'paid' ? `<button class="btn btn--icon btn--sm" data-pay-inv="${inv.id}" data-tooltip="Thu tiền" style="color:var(--color-success);"><i data-lucide="hand-coins" style="width:14px;height:14px"></i></button>` : ''}
                     <button class="btn btn--icon btn--sm" data-edit-inv="${inv.id}" data-tooltip="Sửa"><i data-lucide="pencil" style="width:14px;height:14px"></i></button>
                     <button class="btn btn--icon btn--sm btn--danger" data-del-inv="${inv.id}" data-tooltip="Xóa"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>` : '<span style="color:var(--color-text-tertiary);font-size:0.75rem;">—</span>'}
                   </div>
@@ -1294,6 +1295,79 @@ ASMS.Pages.Finance = (() => {
     modal.show();
   }
 
+  // ─── Thu tiền hóa đơn (Finance) ──────────────────────
+  function showInvoicePaymentModal(invoiceId) {
+    const invoice = ASMS.Store.getById('invoices', invoiceId);
+    if (!invoice) { showNotification('Không tìm thấy hóa đơn', 'error'); return; }
+    const custName = getCustomerName(invoice.customerId);
+    const today = new Date().toISOString().split('T')[0];
+    const remaining = Math.max(0, (invoice.amount || 0) - (invoice.paidAmount || 0));
+
+    const content = `
+      <div style="background:var(--color-bg-tertiary);border-radius:var(--radius-md);padding:var(--space-4);margin-bottom:var(--space-4);">
+        <div style="display:flex;justify-content:space-between;margin-bottom:var(--space-2);">
+          <span style="color:var(--color-text-secondary);">Hóa đơn:</span><strong>${escapeHtml(invoiceId)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:var(--space-2);">
+          <span style="color:var(--color-text-secondary);">Khách hàng:</span><strong>${escapeHtml(custName)}</strong>
+        </div>
+        ${invoice.description ? `<div style="margin-bottom:var(--space-2);color:var(--color-text-secondary);font-size:0.85rem;">${escapeHtml(invoice.description)}</div>` : ''}
+        <div style="display:flex;justify-content:space-between;">
+          <span style="color:var(--color-text-secondary);">Còn phải thu:</span>
+          <strong style="color:var(--color-danger);">${formatCurrency(remaining)}</strong>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Ngày thu tiền <span style="color:var(--color-danger)">*</span></label>
+        <input class="form-input" id="pay-date" type="date" value="${today}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Số tiền thu (VND) <span style="color:var(--color-danger)">*</span></label>
+        <input class="form-input" id="pay-amount" type="number" min="0" max="${remaining}" value="${remaining}" required>
+        <div style="display:flex;gap:var(--space-2);margin-top:var(--space-2);">
+          <button class="btn btn--secondary btn--sm pay-preset" data-amount="${remaining}" type="button">Toàn bộ</button>
+          <button class="btn btn--secondary btn--sm pay-preset" data-amount="${Math.round(remaining / 2)}" type="button">50%</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Ghi chú</label>
+        <textarea class="form-textarea" id="pay-notes" rows="2" placeholder="Ghi chú thu tiền..."></textarea>
+      </div>`;
+
+    const modal = createModal({
+      title: '<i data-lucide="hand-coins" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;color:var(--color-success);"></i>Thu tiền hóa đơn',
+      content,
+      saveText: 'Xác nhận thu tiền',
+      onSave: (overlay, hide) => {
+        const payDate = overlay.querySelector('#pay-date').value;
+        const payAmount = parseInt(overlay.querySelector('#pay-amount').value, 10);
+        const notes = overlay.querySelector('#pay-notes').value.trim();
+        if (!payDate || !payAmount || payAmount <= 0) { showNotification('Vui lòng điền đủ thông tin thu tiền', 'warning'); return; }
+        if (payAmount > remaining) { showNotification('Số tiền thu không thể lớn hơn số còn phải thu', 'warning'); return; }
+
+        const newPaid = (invoice.paidAmount || 0) + payAmount;
+        const isFull = newPaid >= (invoice.amount || 0);
+        const updates = { status: isFull ? 'paid' : 'partial', paidDate: payDate, paidAmount: newPaid };
+        if (notes) updates.paymentNotes = notes;
+        ASMS.Store.update('invoices', invoiceId, updates);
+        ASMS.Store.add('payments', {
+          invoiceId, customerId: invoice.customerId, amount: payAmount, paymentDate: payDate,
+          type: isFull ? 'full' : 'partial', notes
+        });
+        ASMS.ActivityLog.log('Thu tiền hóa đơn', 'finance',
+          `Thu ${formatCurrency(payAmount)} cho hóa đơn ${invoiceId} - ${custName}`, invoiceId);
+        showNotification(isFull ? 'Đã thu đủ hóa đơn!' : 'Đã thu một phần!', 'success');
+        hide();
+        refreshCurrentTab();
+      }
+    });
+    const overlay = modal.show();
+    if (window.lucide) lucide.createIcons({ nodes: [overlay] });
+    overlay.querySelectorAll('.pay-preset').forEach(btn => {
+      btn.addEventListener('click', () => { overlay.querySelector('#pay-amount').value = btn.dataset.amount; });
+    });
+  }
+
   // ─── Danh mục chi phí (mặc định + đã dùng + tùy chỉnh) ─────
   const DEFAULT_EXP_CATEGORIES = ['Lương', 'Văn phòng', 'Phần mềm', 'Điện nước', 'Tiếp khách', 'VPP', 'Đào tạo', 'Vận chuyển', 'Bảo hiểm', 'Khác'];
   const EXP_CAT_KEY = 'asms_exp_categories_custom';
@@ -1536,6 +1610,9 @@ ASMS.Pages.Finance = (() => {
     });
 
     // Table actions
+    document.querySelectorAll('[data-pay-inv]').forEach(btn => {
+      btn.addEventListener('click', () => showInvoicePaymentModal(btn.dataset.payInv));
+    });
     document.querySelectorAll('[data-edit-inv]').forEach(btn => {
       btn.addEventListener('click', () => showInvoiceModal(btn.dataset.editInv));
     });
