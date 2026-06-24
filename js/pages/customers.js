@@ -226,6 +226,17 @@ ASMS.Pages.Customers = {
     };
     const showFees = ASMS.Auth.canViewSection('customers_fees');
     const showContacts = ASMS.Auth.canViewSection('customers_contacts');
+    const canFinance = ASMS.Auth.canEdit('finance');
+
+    // Công nợ theo KH = tổng hóa đơn chưa thanh toán (còn lại sau trừ đã thu 1 phần)
+    const debtByCust = {};
+    if (canFinance) {
+      ASMS.Store.getAll('invoices').forEach(inv => {
+        if (inv.status === 'paid') return;
+        const rem = (inv.amount || 0) - (inv.paidAmount || 0);
+        if (rem > 0) debtByCust[inv.customerId] = (debtByCust[inv.customerId] || 0) + rem;
+      });
+    }
 
     return `
       <div class="table-responsive">
@@ -270,8 +281,11 @@ ASMS.Pages.Customers = {
                     <span class="badge ${staffCount > 0 ? 'badge--info' : 'badge--secondary'}">${staffCount}</span>
                   </td>
                   <td>
-                    <div class="btn-group">
+                    <div class="btn-group" style="gap:4px;">
                       <button class="btn btn--sm btn--icon btn-view-customer" data-id="${cust.id}" title="Xem chi tiết"><i data-lucide="eye"></i></button>
+                      ${canFinance ? `
+                      <button class="btn btn--sm btn--icon btn-gen-invoice" data-id="${cust.id}" title="Xuất hóa đơn từ dịch vụ"><i data-lucide="file-text"></i></button>
+                      ${(debtByCust[cust.id] || 0) > 0 ? `<button class="btn btn--sm btn--icon btn-collect-payment" data-id="${cust.id}" title="Thu tiền & gạch nợ (${ASMS.Utils.formatCurrency(debtByCust[cust.id])})" style="color:var(--color-success);"><i data-lucide="hand-coins"></i></button>` : ''}` : ''}
                       ${ASMS.Auth.canEdit('customers') ? `
                       <button class="btn btn--sm btn--icon btn-edit-customer" data-id="${cust.id}" title="Sửa"><i data-lucide="pencil"></i></button>
                       <button class="btn btn--sm btn--icon btn--danger btn-delete-customer" data-id="${cust.id}" title="Xóa"><i data-lucide="trash-2"></i></button>` : ''}
@@ -1140,6 +1154,14 @@ ASMS.Pages.Customers = {
       const deleteBtn = e.target.closest('.btn-delete-customer');
       if (deleteBtn) { this._deleteCustomer(deleteBtn.dataset.id); return; }
 
+      // Xuất hóa đơn từ dịch vụ (ngoài danh sách)
+      const genInvBtn = e.target.closest('.btn-gen-invoice');
+      if (genInvBtn) { this._showGenerateInvoicesModal(genInvBtn.dataset.id); return; }
+
+      // Thu tiền & gạch nợ nhanh
+      const collectBtn = e.target.closest('.btn-collect-payment');
+      if (collectBtn) { this._autoReceiptCustomer(collectBtn.dataset.id); return; }
+
       // Contract actions
       const addCtBtn = e.target.closest('#btn-add-contract');
       if (addCtBtn) { this._showContractModal(addCtBtn.dataset.custId); return; }
@@ -1826,6 +1848,84 @@ ASMS.Pages.Customers = {
         } else {
           ASMS.Utils.showNotification(skipped ? `Bỏ qua ${skipped} dòng (trùng kỳ / tiền = 0)` : 'Chưa chọn dịch vụ nào', 'warning');
         }
+      }
+    });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
+  },
+
+  // ─── Thu tiền nhanh & gạch nợ (settle toàn bộ hóa đơn chưa thu của KH) ─────
+  _autoReceiptCustomer(customerId) {
+    if (!ASMS.Auth.canEdit('finance')) {
+      ASMS.Utils.showNotification('Bạn không có quyền thu tiền', 'error');
+      return;
+    }
+    const c = ASMS.Store.getById('customers', customerId);
+    if (!c) return;
+    const unpaid = ASMS.Store.query('invoices', inv => inv.customerId === customerId && inv.status !== 'paid');
+    if (!unpaid.length) {
+      ASMS.Utils.showNotification('Khách hàng này không có công nợ cần thu', 'info');
+      return;
+    }
+    const remOf = inv => Math.max(0, (inv.amount || 0) - (inv.paidAmount || 0));
+    const totalDebt = unpaid.reduce((s, inv) => s + remOf(inv), 0);
+    const today = new Date().toISOString().split('T')[0];
+
+    const listHtml = unpaid.map(inv => `
+      <tr style="border-bottom:1px solid var(--color-border);">
+        <td style="padding:5px 8px;"><code>${ASMS.Utils.escapeHtml(inv.id)}</code></td>
+        <td style="padding:5px 8px;">${ASMS.Utils.escapeHtml(inv.description || '—')}</td>
+        <td style="padding:5px 8px;text-align:right;font-weight:600;">${ASMS.Utils.formatCurrency(remOf(inv))}</td>
+      </tr>`).join('');
+
+    const content = `
+      <div style="font-size:0.85rem;margin-bottom:12px;">
+        Thu tiền & gạch nợ toàn bộ hóa đơn chưa thanh toán của
+        <strong>${ASMS.Utils.escapeHtml(c.companyName || c.name)}</strong>:
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:0.82rem;margin-bottom:12px;">
+        <thead>
+          <tr style="background:rgba(127,127,127,0.07);">
+            <th style="text-align:left;padding:6px 8px;">Mã HĐ</th>
+            <th style="text-align:left;padding:6px 8px;">Diễn giải</th>
+            <th style="text-align:right;padding:6px 8px;">Còn nợ</th>
+          </tr>
+        </thead>
+        <tbody>${listHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="2" style="padding:8px;text-align:right;font-weight:700;">Tổng thu</td>
+            <td style="padding:8px;text-align:right;font-weight:800;color:var(--color-success);">${ASMS.Utils.formatCurrency(totalDebt)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div class="form-group">
+        <label class="form-label">Ngày thu tiền</label>
+        <input type="date" class="form-input" id="ar-date" value="${today}" style="max-width:200px;">
+      </div>`;
+
+    const modal = ASMS.Utils.createModal({
+      title: '<i data-lucide="hand-coins" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;color:var(--color-success);"></i>Thu tiền & gạch nợ',
+      body: content,
+      size: 'lg',
+      saveText: `Xác nhận thu ${ASMS.Utils.formatCurrency(totalDebt)}`,
+      onSave: (overlay, hide) => {
+        const payDate = overlay.querySelector('#ar-date').value || today;
+        let count = 0, sum = 0;
+        unpaid.forEach(inv => {
+          const rem = remOf(inv);
+          if (rem <= 0) return;
+          ASMS.Store.update('invoices', inv.id, { status: 'paid', paidDate: payDate, paidAmount: (inv.amount || 0) });
+          ASMS.Store.add('payments', {
+            invoiceId: inv.id, customerId, amount: rem, paymentDate: payDate,
+            type: 'full', notes: 'Thu nhanh & gạch nợ từ danh sách KH'
+          });
+          count++; sum += rem;
+        });
+        ASMS.ActivityLog.log(`Thu tiền & gạch nợ ${count} hóa đơn KH "${c.companyName || c.name}" — ${ASMS.Utils.formatCurrency(sum)}`, 'debt', { customerId, count, sum });
+        ASMS.Utils.showNotification(`Đã thu ${ASMS.Utils.formatCurrency(sum)}, gạch nợ ${count} hóa đơn`, 'success');
+        hide();
+        this._refreshTable();
       }
     });
     modal.show();
