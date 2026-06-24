@@ -541,6 +541,10 @@ ASMS.Pages.Customers = {
 
     const invoices = ASMS.Store.query('invoices', inv => inv.customerId === customer.id && inv.status === 'paid');
     const contractServices = (customer.services || []);
+    const svcItems   = Array.isArray(customer.serviceItems) ? customer.serviceItems : null;
+    const canSeeFees = ASMS.Auth.canViewSection('customers_fees');
+    const svcMrr     = (svcItems || []).filter(s => s.billingType !== 'one-time').reduce((a, s) => a + (+s.agreedPrice || 0), 0);
+    const svcOneTime = (svcItems || []).filter(s => s.billingType === 'one-time').reduce((a, s) => a + (+s.agreedPrice || 0), 0);
 
     return `
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-bottom:20px;">
@@ -572,7 +576,39 @@ ASMS.Pages.Customers = {
             <div class="empty-state__title">Chưa có dịch vụ nào</div>
           </div>`}
       </div>
-      ${contractServices.length > 0 ? `
+      ${svcItems && svcItems.length && canSeeFees ? `
+        <div class="detail-info-card">
+          <h4><i data-lucide="list"></i> Dịch vụ đăng ký & Phí</h4>
+          <table style="width:100%;border-collapse:collapse;font-size:0.84rem;margin-top:6px;">
+            <thead>
+              <tr style="background:rgba(127,127,127,0.07);">
+                <th style="text-align:left;padding:6px 8px;">Dịch vụ</th>
+                <th style="padding:6px 8px;">Loại phí</th>
+                <th style="text-align:right;padding:6px 8px;">Mức phí</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${svcItems.map(s => `
+                <tr style="border-bottom:1px solid var(--color-border);">
+                  <td style="padding:6px 8px;">${ASMS.Utils.escapeHtml(s.serviceName || '—')}</td>
+                  <td style="padding:6px 8px;text-align:center;">${s.billingType==='one-time'?'⚡ 1 lần':'📅 Hàng tháng'}</td>
+                  <td style="padding:6px 8px;text-align:right;font-weight:600;">${s.agreedPrice?ASMS.Utils.formatCurrency(s.agreedPrice):'—'}</td>
+                </tr>`).join('')}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" style="padding:6px 8px;text-align:right;color:var(--color-text-tertiary);">Tổng phí tháng (MRR)</td>
+                <td style="padding:6px 8px;text-align:right;font-weight:700;color:var(--color-success);">${ASMS.Utils.formatCurrency(svcMrr)}</td>
+              </tr>
+              ${svcOneTime > 0 ? `
+              <tr>
+                <td colspan="2" style="padding:6px 8px;text-align:right;color:var(--color-text-tertiary);">Tổng phí 1 lần</td>
+                <td style="padding:6px 8px;text-align:right;font-weight:700;color:var(--color-accent);">${ASMS.Utils.formatCurrency(svcOneTime)}</td>
+              </tr>` : ''}
+            </tfoot>
+          </table>
+        </div>`
+      : contractServices.length > 0 ? `
         <div class="detail-info-card">
           <h4><i data-lucide="list"></i> Dịch vụ đăng ký theo hợp đồng</h4>
           <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;">
@@ -1255,6 +1291,8 @@ ASMS.Pages.Customers = {
     const isEdit = !!customerId;
     const c = isEdit ? (ASMS.Store.getById('customers', customerId) || {}) : {};
     this._modalStaff = isEdit ? [...(c.assignedStaffIds || [])] : [];
+    this._svcEditable = ASMS.Auth.canEditSection('customers_fees');
+    this._svcItems = this._migrateServiceItems(c);
 
     const content = `
       <form id="customer-form">
@@ -1347,11 +1385,6 @@ ASMS.Pages.Customers = {
           💼 Hợp đồng & Dịch vụ
         </div>
         <div class="form-row">
-          ${ASMS.Auth.canEditSection('customers_fees') ? `
-          <div class="form-group">
-            <label class="form-label">Phí hàng tháng (VNĐ)</label>
-            <input type="number" class="form-input" id="cust-monthlyFee" value="${c.monthlyFee||''}" min="0" step="100000">
-          </div>` : ''}
           <div class="form-group">
             <label class="form-label">Ngày bắt đầu HĐ</label>
             <input type="date" class="form-input" id="cust-contractStart" value="${c.contractStart?c.contractStart.substring(0,10):''}">
@@ -1361,10 +1394,28 @@ ASMS.Pages.Customers = {
             <input type="date" class="form-input" id="cust-contractEnd" value="${c.contractEnd?c.contractEnd.substring(0,10):''}">
           </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Dịch vụ đăng ký (cách nhau bằng dấu phẩy)</label>
-          <input type="text" class="form-input" id="cust-services" value="${ASMS.Utils.escapeHtml((c.services||[]).join(', '))}" placeholder="VD: Kế toán, Thuế, Bảo hiểm">
-        </div>
+        ${ASMS.Auth.canViewSection('customers_fees') ? `
+        <div class="form-group" id="cust-svc-section">
+          <label class="form-label" style="display:flex;align-items:center;justify-content:space-between;">
+            <span>Dịch vụ đăng ký & Phí</span>
+            ${ASMS.Auth.canEditSection('customers_fees') ? `<button type="button" class="btn btn--secondary" id="cust-add-svc" style="padding:3px 10px;font-size:0.78rem;"><i data-lucide="plus" style="width:13px;height:13px;"></i> Thêm dịch vụ</button>` : ''}
+          </label>
+          <table style="width:100%;border-collapse:collapse;font-size:0.82rem;" id="cust-svc-table">
+            <thead>
+              <tr style="background:rgba(127,127,127,0.07);">
+                <th style="padding:6px 8px;text-align:left;">Dịch vụ</th>
+                <th style="padding:6px 8px;width:130px;">Loại phí</th>
+                <th style="padding:6px 8px;width:150px;text-align:right;">Mức phí (VNĐ)</th>
+                ${ASMS.Auth.canEditSection('customers_fees') ? `<th style="width:34px;"></th>` : ''}
+              </tr>
+            </thead>
+            <tbody id="cust-svc-body"></tbody>
+          </table>
+          <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:10px;padding:8px 12px;background:var(--color-accent-bg);border-radius:6px;font-size:0.82rem;">
+            <span>📅 Tổng phí tháng (MRR): <strong id="cust-svc-mrr" style="color:var(--color-success);">—</strong></span>
+            <span>⚡ Tổng phí 1 lần: <strong id="cust-svc-onetime" style="color:var(--color-accent);">—</strong></span>
+          </div>
+        </div>` : ''}
         <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--color-accent);margin:16px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--color-border);">
           📊 Độ phức tạp & phần hành
         </div>
@@ -1435,6 +1486,43 @@ ASMS.Pages.Customers = {
         if (inp) { inp.disabled = !cb.checked; if (cb.checked) inp.focus(); else inp.value = ''; }
       });
     });
+
+    // Wire bảng dịch vụ & phí (chỉ khi có quyền xem phí)
+    if (ASMS.Auth.canViewSection('customers_fees')) {
+      const tbl = document.getElementById('cust-svc-table');
+      if (tbl && this._svcEditable) {
+        tbl.addEventListener('change', e => {
+          const idx = +e.target.dataset.idx;
+          if (Number.isNaN(idx) || !this._svcItems[idx]) return;
+          if (e.target.classList.contains('svc-name-sel')) {
+            const opt = e.target.selectedOptions[0];
+            const val = e.target.value;
+            this._svcItems[idx].serviceId   = val && val !== '__legacy__' ? val : '';
+            this._svcItems[idx].serviceName = val ? opt.textContent.trim() : '';
+            if (!this._svcItems[idx].agreedPrice && opt.dataset.price) {
+              this._svcItems[idx].agreedPrice = +opt.dataset.price || 0;
+            }
+            if (opt.dataset.billing) this._svcItems[idx].billingType = opt.dataset.billing;
+            this._renderSvcRows();
+          } else if (e.target.classList.contains('svc-billing-sel')) {
+            this._svcItems[idx].billingType = e.target.value;
+            this._updateSvcSummary();
+          } else if (e.target.classList.contains('svc-price-inp')) {
+            this._svcItems[idx].agreedPrice = parseFloat(e.target.value) || 0;
+            this._updateSvcSummary();
+          }
+        });
+        tbl.addEventListener('click', e => {
+          const del = e.target.closest('.svc-del-btn');
+          if (del) { this._svcItems.splice(+del.dataset.idx, 1); this._renderSvcRows(); }
+        });
+        document.getElementById('cust-add-svc')?.addEventListener('click', () => {
+          this._svcItems.push({ serviceId: '', serviceName: '', billingType: 'monthly', agreedPrice: 0 });
+          this._renderSvcRows();
+        });
+      }
+      this._renderSvcRows();
+    }
 
     // Wire nhân viên phụ trách multi-select (chỉ chạy khi canEdit)
     if (ASMS.Auth.canEdit('customers')) {
@@ -1510,12 +1598,103 @@ ASMS.Pages.Customers = {
     }
   },
 
+  // ─── Dịch vụ & phí (line items) ──────────────────────────────────────────
+
+  // Chuẩn hóa serviceItems từ KH; migrate dữ liệu cũ (services[] + monthlyFee) nếu cần.
+  _migrateServiceItems(c) {
+    if (Array.isArray(c.serviceItems)) {
+      return c.serviceItems.map(x => ({
+        serviceId:   x.serviceId   || '',
+        serviceName: x.serviceName || '',
+        billingType: x.billingType === 'one-time' ? 'one-time' : 'monthly',
+        agreedPrice: +x.agreedPrice || 0
+      }));
+    }
+    // Migrate từ dữ liệu cũ: services[] (tên) + monthlyFee (tổng phí tháng)
+    const items   = [];
+    const names   = Array.isArray(c.services) ? c.services.filter(Boolean) : [];
+    const fee     = +c.monthlyFee || 0;
+    const catalog = ASMS.Store.getAll('services');
+    if (names.length) {
+      // Gán toàn bộ phí cũ vào dòng đầu để giữ MRR = monthlyFee; admin chia lại sau.
+      names.forEach((nm, i) => {
+        const match = catalog.find(sv => sv.name === nm);
+        items.push({
+          serviceId:   match ? match.id : '',
+          serviceName: nm,
+          billingType: 'monthly',
+          agreedPrice: i === 0 ? fee : 0
+        });
+      });
+    } else if (fee > 0) {
+      items.push({ serviceId: '', serviceName: 'Phí dịch vụ', billingType: 'monthly', agreedPrice: fee });
+    }
+    return items;
+  },
+
+  _renderSvcRows() {
+    const tbody = document.getElementById('cust-svc-body');
+    if (!tbody) return;
+    const editable = this._svcEditable;
+    const colspan  = editable ? 4 : 3;
+    const catalog  = ASMS.Store.getAll('services').filter(s => s.isActive !== false);
+
+    if (!this._svcItems.length) {
+      tbody.innerHTML = `<tr><td colspan="${colspan}" style="padding:14px;text-align:center;color:var(--color-text-tertiary);">
+        Chưa có dịch vụ nào${editable ? ' — bấm “+ Thêm dịch vụ”' : ''}</td></tr>`;
+      this._updateSvcSummary();
+      return;
+    }
+
+    const dis = editable ? '' : 'disabled';
+    tbody.innerHTML = this._svcItems.map((s, i) => {
+      const inCatalog = s.serviceId && catalog.some(sv => sv.id === s.serviceId);
+      let opts = `<option value="">— Chọn dịch vụ —</option>` +
+        catalog.map(sv => `<option value="${sv.id}" data-price="${sv.defaultPrice||0}" data-billing="${sv.defaultBilling||'monthly'}" ${s.serviceId===sv.id?'selected':''}>${ASMS.Utils.escapeHtml(sv.name)}</option>`).join('');
+      // Dịch vụ cũ (free-text) hoặc đã xóa khỏi danh mục → vẫn hiện tên đã lưu
+      if (!inCatalog && s.serviceName) {
+        opts = `<option value="__legacy__" selected>${ASMS.Utils.escapeHtml(s.serviceName)} (cũ — chọn lại)</option>` + opts;
+      }
+      return `
+      <tr data-idx="${i}" style="border-bottom:1px solid var(--color-border);">
+        <td style="padding:5px 8px;">
+          <select class="form-select svc-name-sel" data-idx="${i}" style="font-size:0.82rem;padding:4px 8px;width:100%;" ${dis}>${opts}</select>
+        </td>
+        <td style="padding:5px 8px;">
+          <select class="form-select svc-billing-sel" data-idx="${i}" style="font-size:0.82rem;padding:4px 8px;width:100%;" ${dis}>
+            <option value="monthly"  ${s.billingType!=='one-time'?'selected':''}>📅 Hàng tháng</option>
+            <option value="one-time" ${s.billingType==='one-time'?'selected':''}>⚡ 1 lần</option>
+          </select>
+        </td>
+        <td style="padding:5px 8px;">
+          <input type="number" class="form-input svc-price-inp" data-idx="${i}" value="${s.agreedPrice||''}" min="0" step="100000" style="text-align:right;font-size:0.82rem;padding:4px 8px;width:100%;" ${dis}>
+        </td>
+        ${editable ? `<td style="text-align:center;">
+          <button type="button" class="svc-del-btn" data-idx="${i}" title="Xóa dòng"
+            style="background:none;border:none;cursor:pointer;color:var(--color-danger);font-size:1.2rem;line-height:1;padding:0 4px;">×</button>
+        </td>` : ''}
+      </tr>`;
+    }).join('');
+
+    this._updateSvcSummary();
+    if (window.lucide) lucide.createIcons();
+  },
+
+  _updateSvcSummary() {
+    const items = this._svcItems || [];
+    const mrr = items.filter(s => s.billingType !== 'one-time').reduce((a, s) => a + (+s.agreedPrice || 0), 0);
+    const one = items.filter(s => s.billingType === 'one-time').reduce((a, s) => a + (+s.agreedPrice || 0), 0);
+    const mrrEl = document.getElementById('cust-svc-mrr');
+    const oneEl = document.getElementById('cust-svc-onetime');
+    if (mrrEl) mrrEl.textContent = mrr ? ASMS.Utils.formatCurrency(mrr) : '—';
+    if (oneEl) oneEl.textContent = one ? ASMS.Utils.formatCurrency(one) : '—';
+  },
+
   _saveCustomer(customerId, modal) {
     const g = id => document.getElementById(id);
     const companyName = g('cust-companyName')?.value.trim();
     if (!companyName) { ASMS.Utils.showNotification('Vui lòng nhập tên công ty', 'error'); return; }
 
-    const servicesStr = g('cust-services')?.value.trim();
     const data = {
       companyName,
       shortName:       g('cust-shortName')?.value.trim() || '',
@@ -1533,13 +1712,27 @@ ASMS.Pages.Customers = {
       contact2Phone:   g('cust-contact2Phone')?.value.trim() || '',
       contractStart:   g('cust-contractStart')?.value || null,
       contractEnd:     g('cust-contractEnd')?.value || null,
-      services:        servicesStr ? servicesStr.split(',').map(s => s.trim()).filter(Boolean) : [],
       notes:           g('cust-notes')?.value.trim() || ''
     };
 
-    // Chỉ ghi phí khi ô hiển thị (người dùng có quyền sửa phí) — tránh xóa phí cũ về 0.
-    const feeEl = g('cust-monthlyFee');
-    if (feeEl) data.monthlyFee = parseFloat(feeEl.value) || 0;
+    // Dịch vụ & phí: chỉ ghi khi có quyền SỬA phí — tránh xóa dữ liệu khi NV thường lưu form.
+    // Ghi đồng thời: serviceItems (nguồn chuẩn), services[] (cache tên — giữ tương thích reader cũ),
+    // monthlyFee (cache tổng phí tháng — giữ tương thích báo cáo).
+    if (this._svcEditable && Array.isArray(this._svcItems)) {
+      const items = this._svcItems
+        .map(s => ({
+          serviceId:   s.serviceId || '',
+          serviceName: s.serviceName || '',
+          billingType: s.billingType === 'one-time' ? 'one-time' : 'monthly',
+          agreedPrice: +s.agreedPrice || 0
+        }))
+        .filter(s => s.serviceName || s.serviceId);
+      data.serviceItems = items;
+      data.services     = items.map(s => s.serviceName).filter(Boolean);
+      data.monthlyFee   = items
+        .filter(s => s.billingType !== 'one-time')
+        .reduce((a, s) => a + (+s.agreedPrice || 0), 0);
+    }
 
     // Độ phức tạp (4 cấp) + phần hành xử lý
     const lvlEl = g('cust-complexity');
@@ -1566,6 +1759,7 @@ ASMS.Pages.Customers = {
     }
     modal.hide();
     this._modalStaff = [];
+    this._svcItems = [];
     if (this._detailCustomerId === customerId) this._reRenderPage();
     else {
       const se = document.getElementById('customer-stats');
