@@ -206,7 +206,7 @@ ASMS.Pages.Debt = (() => {
           <label class="form-label">Khách hàng</label>
           <select class="form-select" id="debt-filter-customer">
             <option value="">Tất cả</option>
-            ${customers.map(c => `<option value="${c.id}" ${filters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+            ${customers.map(c => `<option value="${c.id}" ${filters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.companyName||c.name)}</option>`).join('')}
           </select>
         </div>
         <div class="filter-group">

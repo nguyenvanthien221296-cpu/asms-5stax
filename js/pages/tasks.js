@@ -4282,7 +4282,7 @@ ASMS.Pages.Tasks = {
           ${this._spEditField('Nhắc trước hạn','bell',`<select id="sp-edit-reminder" class="sp-field-input">${[[15,'15 phút'],[30,'30 phút'],[60,'1 giờ'],[120,'2 giờ'],[240,'4 giờ'],[480,'8 giờ'],[1440,'1 ngày']].map(([v,l])=>`<option value="${v}"${(task.reminderOffset!=null?task.reminderOffset:30)===v?' selected':''}>${l}</option>`).join('')}</select>`)}
           ${this._spEditField('Dự kiến (h)','timer',`<input type="number" id="sp-edit-estimated" class="sp-field-input" value="${task.estimatedHours||0}" min="0" step="0.5">`)}
           ${this._spEditField('Thực tế (h)','activity',`<input type="number" id="sp-edit-actual" class="sp-field-input" value="${task.actualHours||0}" min="0" step="0.5">`)}
-          ${this._spEditField('Khách hàng','building-2',`<select id="sp-edit-customer" class="sp-field-input"><option value="">—</option>${customers.map(c=>`<option value="${c.id}"${task.customerId===c.id?' selected':''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}</select>`)}
+          ${this._spEditField('Khách hàng','building-2',`<select id="sp-edit-customer" class="sp-field-input"><option value="">—</option>${customers.map(c=>`<option value="${c.id}"${task.customerId===c.id?' selected':''}>${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}</select>`)}
           ${this._spEditField('Tiến độ (%)','bar-chart-2',`<input type="number" id="sp-edit-progress" class="sp-field-input" value="${task.progress||0}" min="0" max="100" step="5">`)}
           <!-- Recurring - full width -->
           <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:6px;">
@@ -4780,7 +4780,7 @@ ASMS.Pages.Tasks = {
 
       const old = ASMS.Store.getById('tasks', taskId);
       const empName = id => { const e = ASMS.Store.getAll('employees').find(x=>x.id===id); return e?e.fullName:'—'; };
-      const custName = id => { const c = ASMS.Store.getAll('customers').find(x=>x.id===id); return c?c.name:'—'; };
+      const custName = id => { const c = ASMS.Store.getAll('customers').find(x=>x.id===id); return c?(c.companyName||c.name):'—'; };
       const stLabel = { pending:'Chờ làm', in_progress:'Đang làm', review:'Chờ duyệt', completed:'Hoàn thành' };
       const prLabel = { low:'Thấp', medium:'Trung bình', high:'Cao' };
 
@@ -5145,7 +5145,7 @@ ASMS.Pages.Tasks = {
             <label class="form-label" style="font-size:0.75rem; margin-bottom:4px;">Khách hàng</label>
             <select class="form-select" id="lark-edit-customer" style="padding:6px; font-size:0.8rem; height:auto;">
               <option value="">Chọn khách hàng</option>
-              ${customers.map(c => `<option value="${c.id}" ${task.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}
+              ${customers.map(c => `<option value="${c.id}" ${task.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}
             </select>
           </div>
 
@@ -6048,7 +6048,7 @@ ASMS.Pages.Tasks = {
             <label class="form-label">Khách hàng / Client ${isChild ? '' : '<span style="color:red" id="new-proj-cust-req">*</span>'}</label>
             <select class="form-select" id="new-proj-cust">
               <option value="">${isChild ? '— Kế thừa từ dự án cha —' : 'Chọn khách hàng'}</option>
-              ${customers.map(c => `<option value="${c.id}" ${isChild && parentProj.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}
+              ${customers.map(c => `<option value="${c.id}" ${isChild && parentProj.customerId === c.id ? 'selected' : ''}>${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">
@@ -6609,7 +6609,7 @@ ASMS.Pages.Tasks = {
         <div style="display:flex;gap:16px;padding:16px;background:var(--color-bg-tertiary);border-radius:8px;border:1px solid var(--color-border);flex-wrap:wrap;">
           <div style="flex:1;min-width:180px;">
             <div style="font-size:0.72rem;color:var(--color-text-tertiary);margin-bottom:3px;text-transform:uppercase;font-weight:700;">Khách hàng</div>
-            <div style="font-weight:600;">${customer ? ASMS.Utils.escapeHtml(customer.name) : '—'}</div>
+            <div style="font-weight:600;">${customer ? ASMS.Utils.escapeHtml(customer.companyName||customer.name) : '—'}</div>
           </div>
           <div style="flex:1;min-width:120px;">
             <div style="font-size:0.72rem;color:var(--color-text-tertiary);margin-bottom:3px;text-transform:uppercase;font-weight:700;">Quản lý</div>
@@ -6832,7 +6832,7 @@ ASMS.Pages.Tasks = {
     const projects = ASMS.Store.getAll('projects');
 
     const getEmpName = (id) => { const e = employees.find(e => e.id === id); return e ? e.fullName : ''; };
-    const getCustName = (id) => { const c = customers.find(c => c.id === id); return c ? c.name : ''; };
+    const getCustName = (id) => { const c = customers.find(c => c.id === id); return c ? (c.companyName||c.name) : ''; };
     const getProjName = (id) => { const p = projects.find(p => p.id === id); return p ? p.name : ''; };
 
     const exportData = tasks.map(t => ({
@@ -7212,7 +7212,7 @@ ASMS.Pages.Tasks = {
     const customers = ASMS.Store.getAll('customers');
 
     const getEmpName = id => { const e = employees.find(e => e.id === id); return e ? e.fullName : ''; };
-    const getCustName = id => { const c = customers.find(c => c.id === id); return c ? c.name : ''; };
+    const getCustName = id => { const c = customers.find(c => c.id === id); return c ? (c.companyName||c.name) : ''; };
     const getSectionName = id => { const s = sections.find(s => s.id === id); return s ? s.name : ''; };
     const prMap = { high: 'Cao', medium: 'Trung bình', low: 'Thấp' };
     const stMap = { pending: 'Chờ làm', in_progress: 'Đang làm', review: 'Chờ duyệt', completed: 'Hoàn thành' };
@@ -7353,8 +7353,8 @@ ASMS.Pages.Tasks = {
       const findOrCreateCust = (name) => {
         if (!name || !String(name).trim()) return project.customerId || null;
         const n = String(name).trim();
-        let c = customers.find(c => (c.name || '').toLowerCase().includes(n.toLowerCase()));
-        if (!c) c = ASMS.Store.add('customers', { name: n, contractStatus: 'active', monthlyFee: 0, services: [] });
+        let c = customers.find(c => (c.companyName||c.name||'').toLowerCase().includes(n.toLowerCase()));
+        if (!c) c = ASMS.Store.add('customers', { companyName: n, contractStatus: 'active', monthlyFee: 0, services: [] });
         return c.id;
       };
 
@@ -7458,7 +7458,7 @@ ASMS.Pages.Tasks = {
     }
 
     const getEmpName = id => { const e = employees.find(e => e.id === id); return e ? e.fullName : ''; };
-    const getCustName = id => { const c = customers.find(c => c.id === id); return c ? c.name : ''; };
+    const getCustName = id => { const c = customers.find(c => c.id === id); return c ? (c.companyName||c.name) : ''; };
     const getSectionName = id => { const s = sections.find(s => s.id === id); return s ? s.name : 'Chưa phân nhóm'; };
     const prMap = { high: 'Cao', medium: 'Trung bình', low: 'Thấp' };
     const stMap = { pending: 'Chờ làm', in_progress: 'Đang làm', review: 'Chờ duyệt', completed: 'Hoàn thành' };
@@ -7638,10 +7638,10 @@ ASMS.Pages.Tasks = {
         // 1. Find or create Customer
         let customerId = null;
         if (custName.trim()) {
-          let cust = customers.find(c => (c.name || '').toLowerCase().includes(custName.toLowerCase()) || (c.id || '').toLowerCase() === custName.toLowerCase());
+          let cust = customers.find(c => (c.companyName||c.name||'').toLowerCase().includes(custName.toLowerCase()) || (c.id || '').toLowerCase() === custName.toLowerCase());
           if (!cust) {
             cust = ASMS.Store.add('customers', {
-              name: custName,
+              companyName: custName,
               contractStatus: 'active',
               monthlyFee: 0,
               services: [serviceType]

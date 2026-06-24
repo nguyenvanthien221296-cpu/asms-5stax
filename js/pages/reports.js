@@ -946,7 +946,7 @@ ASMS.Pages.Reports = {
           <tbody>
             ${custData.map(c => `
               <tr>
-                <td><strong>${ASMS.Utils.escapeHtml(c.name)}</strong></td>
+                <td><strong>${ASMS.Utils.escapeHtml(c.companyName||c.name)}</strong></td>
                 <td style="text-align:right;">${ASMS.Utils.formatCurrency(c.monthlyFee)}</td>
                 <td style="text-align:right;color:var(--color-success);">${ASMS.Utils.formatCurrency(c.totalRevenue)}</td>
                 <td style="text-align:right;color:var(--color-warning);">${ASMS.Utils.formatCurrency(c.pendingRevenue)}</td>
@@ -987,7 +987,7 @@ ASMS.Pages.Reports = {
                 const empName = id => { const e = employees.find(x => x.id === id); return e ? e.fullName : '—'; };
                 const header = `
                   <tr style="background:var(--color-bg-tertiary);font-weight:700;">
-                    <td colspan="3"><i data-lucide="building-2" style="width:13px;height:13px;vertical-align:-2px;"></i> ${ASMS.Utils.escapeHtml(c.name)} <span style="font-weight:400;color:var(--color-text-tertiary);">· ${c.tasks.length} CV · HT ${c.doneCount} · đúng hạn ${c.onTime}/${c.tasks.length}</span></td>
+                    <td colspan="3"><i data-lucide="building-2" style="width:13px;height:13px;vertical-align:-2px;"></i> ${ASMS.Utils.escapeHtml(c.companyName||c.name)} <span style="font-weight:400;color:var(--color-text-tertiary);">· ${c.tasks.length} CV · HT ${c.doneCount} · đúng hạn ${c.onTime}/${c.tasks.length}</span></td>
                     <td style="text-align:right;">${fmtH(c.sumEst)}</td>
                     <td style="text-align:right;">${fmtH(c.sumAct)}</td>
                     <td style="text-align:right;">${(() => { const d = c.sumAct - c.sumEst; return `<span style="color:${d > 0 ? 'var(--color-danger)' : d < 0 ? 'var(--color-success)' : 'var(--color-text-tertiary)'};">${d > 0 ? '+' : ''}${fmtH(d)}</span>`; })()}</td>
@@ -1075,7 +1075,7 @@ ASMS.Pages.Reports = {
     const columns = [
       { label: 'Mã CV', key: 'id' },
       { label: 'Tiêu đề', key: 'title' },
-      { label: 'Khách hàng', value: t => { const c = ASMS.Store.getById('customers', t.customerId); return c ? c.name : ''; } },
+      { label: 'Khách hàng', value: t => { const c = ASMS.Store.getById('customers', t.customerId); return c ? (c.companyName||c.name) : ''; } },
       { label: 'Nhân viên', value: t => { const e = ASMS.Store.getById('employees', t.assigneeId); return e ? e.fullName : ''; } },
       { label: 'Trạng thái', key: 'status' },
       { label: 'Tiến độ (%)', key: 'progress' },
@@ -1090,7 +1090,7 @@ ASMS.Pages.Reports = {
     const columns = [
       { label: 'Mã HĐ', key: 'id' },
       { label: 'Mô tả', key: 'description' },
-      { label: 'Khách hàng', value: i => { const c = ASMS.Store.getById('customers', i.customerId); return c ? c.name : ''; } },
+      { label: 'Khách hàng', value: i => { const c = ASMS.Store.getById('customers', i.customerId); return c ? (c.companyName||c.name) : ''; } },
       { label: 'Số tiền', key: 'amount' },
       { label: 'Ngày thanh toán', value: i => ASMS.Utils.formatDate(i.paidDate) },
       { label: 'Danh mục', key: 'category' }
@@ -1103,7 +1103,7 @@ ASMS.Pages.Reports = {
     const now = new Date();
     const columns = [
       { label: 'Mã HĐ', key: 'id' },
-      { label: 'Khách hàng', value: i => { const c = ASMS.Store.getById('customers', i.customerId); return c ? c.name : ''; } },
+      { label: 'Khách hàng', value: i => { const c = ASMS.Store.getById('customers', i.customerId); return c ? (c.companyName||c.name) : ''; } },
       { label: 'Mô tả', key: 'description' },
       { label: 'Số tiền', key: 'amount' },
       { label: 'Hạn thanh toán', value: i => ASMS.Utils.formatDate(i.dueDate) },

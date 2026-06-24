@@ -147,7 +147,7 @@ ASMS.Pages.Finance = (() => {
           <label class="form-label">Khách hàng</label>
           <select class="form-select" id="inv-filter-customer">
             <option value="">Tất cả</option>
-            ${customers.map(c => `<option value="${c.id}" ${invoiceFilters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+            ${customers.map(c => `<option value="${c.id}" ${invoiceFilters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.companyName||c.name)}</option>`).join('')}
           </select>
         </div>
         <div class="filter-group">
@@ -333,7 +333,7 @@ ASMS.Pages.Finance = (() => {
           <label class="form-label">Khách hàng</label>
           <select class="form-select" id="sum-filter-customer">
             <option value="">Tất cả</option>
-            ${customers.map(c => `<option value="${c.id}" ${summaryFilters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+            ${customers.map(c => `<option value="${c.id}" ${summaryFilters.customer === c.id ? 'selected' : ''}>${escapeHtml(c.companyName||c.name)}</option>`).join('')}
           </select>
         </div>
         <div class="filter-group" style="margin-left:auto; align-self:flex-end;">
@@ -1212,7 +1212,7 @@ ASMS.Pages.Finance = (() => {
           <label class="form-label">Khách hàng <span style="color:var(--color-danger)">*</span></label>
           <select class="form-select" id="inv-customerId" required>
             <option value="">Chọn khách hàng</option>
-            ${customers.map(c => `<option value="${c.id}" ${invoice.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+            ${customers.map(c => `<option value="${c.id}" ${invoice.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.companyName||c.name)}</option>`).join('')}
           </select>
         </div>
         <div class="form-group" style="flex:1;">
