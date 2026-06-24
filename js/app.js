@@ -212,6 +212,7 @@ ASMS.App = (() => {
       navSection('QUẢN LÝ', [
         cv('operations') ? navItem('/tasks', 'clipboard-check', 'Công việc', overdueTasks > 0 ? overdueTasks : '') : '',
         cv('customers')  ? navItem('/customers', 'building-2', 'Khách hàng') : '',
+        cv('customers')  ? navItem('/services', 'package', 'Danh mục DV') : '',
         cv('operations') ? navItem('/project-templates', 'layout-template', 'Thư viện mẫu') : '',
         cv('tax')        ? navItem('/tax-calendar', 'calendar-clock', 'Lịch thuế', overdueTax > 0 ? overdueTax : '') : '',
         cv('operations') ? navItem('/processes', 'workflow', 'Quy trình') : ''
@@ -648,6 +649,7 @@ ASMS.App = (() => {
     '/tasks':            () => ASMS.Auth.canView('operations'),
     '/project-templates':() => ASMS.Auth.canView('operations'),
     '/customers':        () => ASMS.Auth.canView('customers'),
+    '/services':         () => ASMS.Auth.canView('customers'),
     '/risk':             () => ASMS.Auth.canView('customers'),
     '/tax-calendar':     () => ASMS.Auth.canView('tax'),
     '/finance':          () => ASMS.Auth.canView('finance'),
@@ -676,6 +678,7 @@ ASMS.App = (() => {
     ASMS.Router.on('/project-templates', P.ProjectTemplates);
     ASMS.Router.on('/tax-calendar', P.TaxCalendar);
     ASMS.Router.on('/customers', P.Customers);
+    ASMS.Router.on('/services', P.Services);
     ASMS.Router.on('/finance', P.Finance);
     ASMS.Router.on('/debt', P.Debt);
     ASMS.Router.on('/risk', P.Risk);

@@ -134,6 +134,13 @@ service cloud.firestore {
       allow write: if canEdit('customers');
     }
 
+    // Danh mục dịch vụ (master data tham chiếu): mọi người đăng nhập đọc được
+    // (form KH + báo cáo cần); chỉ người quản lý KH (hoặc bootstrap) ghi.
+    match /services/{id} {
+      allow read:  if signedIn();
+      allow write: if canEdit('customers') || (signedIn() && isBootstrap());
+    }
+
     // ── PHÂN HỆ: Tài chính ──────────────────────────────────────
     match /invoices/{id}               { allow read: if canView('finance'); allow write: if canEdit('finance'); }
     match /expenses/{id}               { allow read: if canView('finance'); allow write: if canEdit('finance'); }

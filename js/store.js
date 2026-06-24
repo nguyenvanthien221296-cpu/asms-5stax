@@ -17,7 +17,7 @@ ASMS.Store = (() => {
     'employeeBenefits', 'employeeSalaryDetails', 'employees', 'expenses',
     'invoices', 'notifications', 'payments', 'payrollRecords',
     'projectCostAllocations', 'projectTemplates', 'projects', 'revenuePlans',
-    'risks', 'salaryComponents', 'sections', 'tasks',
+    'risks', 'salaryComponents', 'sections', 'services', 'tasks',
     'taxFilings', 'taxObligationConfigs', 'taxObligationTypes', 'timesheets',
     'users', 'roleDefinitions'
   ];
@@ -590,6 +590,25 @@ ASMS.Store = (() => {
     return [];
   }
 
+  // Danh mục dịch vụ chuẩn (master data). KHÔNG phải dữ liệu khách hàng —
+  // chỉ là danh sách dịch vụ tham chiếu để admin chọn khi cấu hình phí KH.
+  // defaultPrice chỉ là gợi ý điền nhanh trong form; KHÔNG ảnh hưởng báo cáo
+  // (báo cáo dùng agreedPrice riêng của từng KH). Admin có thể sửa/xóa thoải mái.
+  function buildDefaultServices() {
+    return [
+      { id: 'svc-ketoan',   name: 'Kế toán trọn gói',      category: 'accounting', defaultPrice: 3000000, unit: 'tháng', defaultBilling: 'monthly',  isActive: true },
+      { id: 'svc-bcthue',   name: 'Báo cáo thuế định kỳ',  category: 'tax',        defaultPrice: 1000000, unit: 'tháng', defaultBilling: 'monthly',  isActive: true },
+      { id: 'svc-bhxh',     name: 'Dịch vụ BHXH',          category: 'insurance',  defaultPrice: 500000,  unit: 'tháng', defaultBilling: 'monthly',  isActive: true },
+      { id: 'svc-luong',    name: 'Tính lương nhân sự',    category: 'payroll',    defaultPrice: 500000,  unit: 'tháng', defaultBilling: 'monthly',  isActive: true },
+      { id: 'svc-bctc',     name: 'Báo cáo tài chính năm', category: 'accounting', defaultPrice: 5000000, unit: 'năm',   defaultBilling: 'one-time', isActive: true },
+      { id: 'svc-qttncn',   name: 'Quyết toán thuế TNCN',  category: 'tax',        defaultPrice: 2000000, unit: 'lần',   defaultBilling: 'one-time', isActive: true },
+      { id: 'svc-qttndn',   name: 'Quyết toán thuế TNDN',  category: 'tax',        defaultPrice: 3000000, unit: 'lần',   defaultBilling: 'one-time', isActive: true },
+      { id: 'svc-thanhlap', name: 'Thành lập doanh nghiệp',category: 'consulting', defaultPrice: 2000000, unit: 'lần',   defaultBilling: 'one-time', isActive: true },
+      { id: 'svc-hoadon',   name: 'Hóa đơn điện tử',       category: 'other',      defaultPrice: 0,       unit: 'gói',   defaultBilling: 'one-time', isActive: true },
+      { id: 'svc-tuvan',    name: 'Tư vấn thuế - kế toán', category: 'consulting', defaultPrice: 0,       unit: 'giờ',   defaultBilling: 'one-time', isActive: true }
+    ];
+  }
+
   // Đảm bảo các mẫu/danh mục mặc định tồn tại; chỉ ghi lên Firestore những bản GHI MỚI.
   function ensureDefaults() {
     COLLECTIONS.forEach(ensureCollection);
@@ -600,6 +619,15 @@ ASMS.Store = (() => {
       if (!existingTplIds.has(def.id)) {
         data.projectTemplates.push(def);
         _fsSet('projectTemplates', def);
+      }
+    });
+
+    // Danh mục dịch vụ chuẩn còn thiếu (master data — seed lần đầu, giữ bản tự tạo)
+    const existSvcIds = new Set((data.services || []).map(s => s.id));
+    buildDefaultServices().forEach(def => {
+      if (!existSvcIds.has(def.id)) {
+        data.services.push(def);
+        _fsSet('services', def);
       }
     });
 
