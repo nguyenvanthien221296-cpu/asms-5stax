@@ -119,6 +119,103 @@ ASMS.Pages.Guide = {
       ]
     },
     {
+      id: 'quy-trinh-hoa-don',
+      icon: 'file-text', color: '#10b981',
+      title: 'Quy trình Hóa đơn & Thu tiền',
+      desc: 'Từ danh mục dịch vụ → gán phí khách hàng → xuất hóa đơn → thu tiền & ghi nhận doanh thu.',
+      html: `
+        <div style="margin-left:44px;display:flex;flex-direction:column;gap:16px;">
+
+          <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:700;margin-bottom:8px;">🔄 Luồng dữ liệu tổng thể</div>
+            <div style="font-size:0.84rem;color:var(--color-text-secondary);line-height:1.7;">
+              <code style="background:var(--color-bg-tertiary,#f3f4f6);padding:3px 7px;border-radius:5px;">Danh mục dịch vụ</code>
+              →
+              <code style="background:var(--color-bg-tertiary,#f3f4f6);padding:3px 7px;border-radius:5px;">Phí khách hàng (hợp đồng)</code>
+              →
+              <code style="background:var(--color-bg-tertiary,#f3f4f6);padding:3px 7px;border-radius:5px;">Hóa đơn (dòng tiền)</code>
+              →
+              <code style="background:var(--color-bg-tertiary,#f3f4f6);padding:3px 7px;border-radius:5px;">Thu tiền</code>
+              →
+              <code style="background:#10b98118;color:#10b981;padding:3px 7px;border-radius:5px;font-weight:700;">Doanh thu</code>
+              <div style="margin-top:8px;">
+                <b>Quan trọng:</b> phí dịch vụ gán cho khách chỉ là <em>thỏa thuận/hợp đồng</em>. Tiền chỉ vào phân hệ Tài chính khi bạn <b>xuất hóa đơn</b> và <b>thu tiền</b>. Doanh thu chỉ ghi nhận khi hóa đơn ở trạng thái <em>Đã thanh toán</em>.
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">📋 Các bước thực hiện</div>
+            <div class="table-container" style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;">
+              <table class="data-table" style="font-size:0.84rem;">
+                <thead>
+                  <tr>
+                    <th style="width:8%;">Bước</th>
+                    <th style="width:26%;">Thao tác</th>
+                    <th style="width:34%;">Ở đâu</th>
+                    <th>Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1</strong></td>
+                    <td>Tạo danh mục dịch vụ chuẩn</td>
+                    <td>Sidebar → <b>Danh mục DV</b> (/services)</td>
+                    <td>Thư viện dịch vụ + đơn giá gợi ý dùng chung. Làm 1 lần, sửa khi cần.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>2</strong></td>
+                    <td>Gán dịch vụ &amp; đặt phí cho khách</td>
+                    <td>Khách hàng → <b>Chỉnh sửa</b> → mục <b>Dịch vụ đăng ký &amp; Phí</b></td>
+                    <td>Chọn dịch vụ, đặt giá riêng + loại phí (hàng tháng / 1 lần) cho từng KH. Form tự tính tổng MRR + phí 1 lần.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>3</strong></td>
+                    <td>Xuất hóa đơn từ dịch vụ</td>
+                    <td>Danh sách KH → icon <b>📄 Xuất hóa đơn</b> &nbsp;HOẶC&nbsp; Chi tiết KH → tab <b>Chi phí</b> → nút <b>Lập hóa đơn từ dịch vụ</b></td>
+                    <td>Chọn kỳ + dịch vụ → tạo hóa đơn (mặc định <em>Chờ thanh toán</em>). Phí tháng → HĐ định kỳ; phí 1 lần → HĐ phát sinh.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>4</strong></td>
+                    <td>Thu tiền &amp; ghi nhận</td>
+                    <td>3 nơi: Danh sách KH → icon <b>💰 Thu tiền</b> (gạch nợ toàn bộ) &nbsp;·&nbsp; <b>Tài chính</b> → Doanh thu → nút <b>Thu tiền</b> từng hóa đơn &nbsp;·&nbsp; <b>Công nợ</b> → Thu tiền</td>
+                    <td>Hóa đơn chuyển <em>Đã thanh toán</em>, tạo phiếu thu (payments), công nợ giảm, doanh thu tăng.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>5</strong></td>
+                    <td>Theo dõi</td>
+                    <td><b>Tài chính</b> (doanh thu) · <b>Công nợ</b> (nợ còn lại) · <b>Báo cáo</b></td>
+                    <td>Đối soát doanh thu thực thu vs công nợ tồn đọng.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:12px 14px;">
+              <div style="font-weight:700;font-size:0.85rem;margin-bottom:4px;">📅 Phí tháng vs ⚡ Phí 1 lần</div>
+              <div style="font-size:0.8rem;color:var(--color-text-secondary);line-height:1.6;">
+                <b>Hàng tháng</b>: HĐ định kỳ gắn kỳ <em>MM/YYYY</em> — không cho tạo trùng cùng kỳ. <b>1 lần</b>: HĐ phát sinh, thu một lần (thành lập DN, quyết toán…).
+              </div>
+            </div>
+            <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:12px 14px;">
+              <div style="font-weight:700;font-size:0.85rem;margin-bottom:4px;">💵 Thu một phần</div>
+              <div style="font-size:0.8rem;color:var(--color-text-secondary);line-height:1.6;">
+                Nhập số tiền &lt; tổng → hóa đơn thành <em>Thanh toán 1 phần</em>; phần còn lại vẫn là công nợ. Thu tiếp lần sau cho tới khi đủ.
+              </div>
+            </div>
+            <div style="background:var(--color-card-bg);border:1px solid var(--color-border);border-radius:10px;padding:12px 14px;">
+              <div style="font-weight:700;font-size:0.85rem;margin-bottom:4px;">🔐 Phân quyền</div>
+              <div style="font-size:0.8rem;color:var(--color-text-secondary);line-height:1.6;">
+                Nút <b>Xuất hóa đơn</b> &amp; <b>Thu tiền</b> chỉ hiện với người có quyền <em>Sửa Tài chính</em>. Nút "Thu tiền" trên danh sách KH chỉ hiện khi khách đang có công nợ.
+              </div>
+            </div>
+          </div>
+
+        </div>`
+    },
+    {
       id: 'quy-trinh-cong-ty',
       icon: 'workflow', color: '#3b82f6',
       title: 'Quy trình công ty — Bàn giao công việc',
