@@ -578,7 +578,10 @@ ASMS.Pages.Customers = {
       </div>
       ${svcItems && svcItems.length && canSeeFees ? `
         <div class="detail-info-card">
-          <h4><i data-lucide="list"></i> Dịch vụ đăng ký & Phí</h4>
+          <h4 style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span><i data-lucide="list"></i> Dịch vụ đăng ký & Phí</span>
+            ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--secondary" style="padding:3px 10px;font-size:0.76rem;font-weight:600;" onclick="ASMS.Pages.Customers._showGenerateInvoicesModal('${customer.id}')"><i data-lucide="file-plus" style="width:13px;height:13px;"></i> Lập hóa đơn</button>` : ''}
+          </h4>
           <table style="width:100%;border-collapse:collapse;font-size:0.84rem;margin-top:6px;">
             <thead>
               <tr style="background:rgba(127,127,127,0.07);">
@@ -1688,6 +1691,142 @@ ASMS.Pages.Customers = {
     const oneEl = document.getElementById('cust-svc-onetime');
     if (mrrEl) mrrEl.textContent = mrr ? ASMS.Utils.formatCurrency(mrr) : '—';
     if (oneEl) oneEl.textContent = one ? ASMS.Utils.formatCurrency(one) : '—';
+  },
+
+  // ─── Lập hóa đơn từ dịch vụ KH (bridge serviceItems → invoices) ───────────
+  _showGenerateInvoicesModal(customerId) {
+    if (!ASMS.Auth.canEdit('finance')) {
+      ASMS.Utils.showNotification('Bạn không có quyền lập hóa đơn', 'error');
+      return;
+    }
+    const c = ASMS.Store.getById('customers', customerId);
+    if (!c) return;
+    const items = (Array.isArray(c.serviceItems) ? c.serviceItems : [])
+      .filter(s => (s.serviceName || s.serviceId) && (+s.agreedPrice > 0));
+    if (!items.length) {
+      ASMS.Utils.showNotification('Khách hàng chưa có dịch vụ có phí để lập hóa đơn', 'warning');
+      return;
+    }
+
+    const now    = new Date();
+    const ym     = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const today  = now.toISOString().split('T')[0];
+    const due    = new Date(now.getTime() + 15 * 86400000).toISOString().split('T')[0];
+    const fmtMY  = v => { const [y, m] = v.split('-'); return `${m}/${y}`; };
+    const existing = ASMS.Store.query('invoices', inv => inv.customerId === customerId);
+    const CAT_LABEL = { accounting: 'Dịch vụ kế toán', tax: 'Tư vấn thuế', insurance: 'BHXH', payroll: 'Tính lương', consulting: 'Tư vấn', other: 'Khác' };
+
+    const rows = items.map((s, i) => {
+      const isMonthly = s.billingType !== 'one-time';
+      const dupe = isMonthly && s.serviceId && existing.some(inv => inv.serviceId === s.serviceId && inv.period === ym);
+      return `
+        <tr style="border-bottom:1px solid var(--color-border);">
+          <td style="padding:6px 8px;text-align:center;">
+            <input type="checkbox" class="gi-check" data-idx="${i}" ${dupe ? '' : 'checked'}>
+          </td>
+          <td style="padding:6px 8px;">${ASMS.Utils.escapeHtml(s.serviceName || '—')}
+            ${dupe ? `<div style="font-size:0.7rem;color:#d97706;">⚠ đã có HĐ kỳ ${fmtMY(ym)}</div>` : ''}
+          </td>
+          <td style="padding:6px 8px;text-align:center;font-size:0.78rem;">${isMonthly ? '📅 Hàng tháng' : '⚡ 1 lần'}</td>
+          <td style="padding:6px 8px;">
+            <input type="number" class="form-input gi-amount" data-idx="${i}" value="${+s.agreedPrice || 0}" min="0" step="100000"
+              style="width:130px;text-align:right;font-size:0.82rem;padding:4px 8px;">
+          </td>
+        </tr>`;
+    }).join('');
+
+    const content = `
+      <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:12px;">
+        Tạo hóa đơn cho <strong>${ASMS.Utils.escapeHtml(c.companyName || c.name)}</strong> từ dịch vụ đã đăng ký.
+        Mỗi dòng được tích → 1 hóa đơn, sẽ xuất hiện trong phân hệ Tài chính.
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Kỳ hóa đơn (cho phí hàng tháng)</label>
+          <input type="month" class="form-input" id="gi-period" value="${ym}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Trạng thái</label>
+          <select class="form-select" id="gi-status">
+            <option value="pending">Chờ thanh toán</option>
+            <option value="paid">Đã thanh toán</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Ngày phát hành</label>
+          <input type="date" class="form-input" id="gi-issue" value="${today}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Hạn thanh toán</label>
+          <input type="date" class="form-input" id="gi-due" value="${due}">
+        </div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:0.82rem;margin-top:6px;">
+        <thead>
+          <tr style="background:rgba(127,127,127,0.07);">
+            <th style="width:34px;"></th>
+            <th style="text-align:left;padding:6px 8px;">Dịch vụ</th>
+            <th style="padding:6px 8px;">Loại phí</th>
+            <th style="padding:6px 8px;text-align:right;">Số tiền</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    const modal = ASMS.Utils.createModal({
+      title: '<i data-lucide="file-plus" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;"></i>Lập hóa đơn từ dịch vụ',
+      body: content,
+      size: 'lg',
+      saveText: 'Tạo hóa đơn',
+      onSave: (overlay, hide) => {
+        const period    = overlay.querySelector('#gi-period').value || ym;
+        const status    = overlay.querySelector('#gi-status').value;
+        const issueDate = overlay.querySelector('#gi-issue').value || today;
+        const dueDate   = overlay.querySelector('#gi-due').value || '';
+        const paidDate  = status === 'paid' ? issueDate : null;
+        const existNow  = ASMS.Store.query('invoices', inv => inv.customerId === customerId);
+
+        let created = 0, skipped = 0;
+        overlay.querySelectorAll('.gi-check:checked').forEach(cb => {
+          const i = +cb.dataset.idx;
+          const s = items[i];
+          if (!s) return;
+          const amount = parseFloat(overlay.querySelector(`.gi-amount[data-idx="${i}"]`)?.value) || 0;
+          if (amount <= 0) { skipped++; return; }
+          const isMonthly = s.billingType !== 'one-time';
+          // Dedup lần cuối khi tạo (phí tháng theo serviceId + kỳ)
+          if (isMonthly && s.serviceId && existNow.some(inv => inv.serviceId === s.serviceId && inv.period === period)) {
+            skipped++; return;
+          }
+          const svc = s.serviceId ? ASMS.Store.getById('services', s.serviceId) : null;
+          const category = svc ? (CAT_LABEL[svc.category] || 'Khác') : 'Dịch vụ';
+          const description = isMonthly
+            ? `Phí ${s.serviceName} - kỳ ${fmtMY(period)}`
+            : `Phí ${s.serviceName} (thu 1 lần)`;
+          ASMS.Store.add('invoices', {
+            customerId, description, amount, category, status, issueDate, dueDate, paidDate,
+            billingType: isMonthly ? 'monthly' : 'one-time',
+            serviceId:   s.serviceId || '',
+            serviceName: s.serviceName || '',
+            period:      isMonthly ? period : null
+          });
+          created++;
+        });
+
+        if (created) {
+          ASMS.ActivityLog.log(`Lập ${created} hóa đơn từ dịch vụ KH "${c.companyName || c.name}"`, 'finance', { customerId, created });
+          ASMS.Utils.showNotification(`Đã tạo ${created} hóa đơn${skipped ? `, bỏ qua ${skipped} dòng (trùng kỳ / tiền = 0)` : ''}`, 'success');
+          hide();
+          if (this._detailCustomerId === customerId) this._reRenderPage();
+        } else {
+          ASMS.Utils.showNotification(skipped ? `Bỏ qua ${skipped} dòng (trùng kỳ / tiền = 0)` : 'Chưa chọn dịch vụ nào', 'warning');
+        }
+      }
+    });
+    modal.show();
+    if (window.lucide) lucide.createIcons();
   },
 
   _saveCustomer(customerId, modal) {
