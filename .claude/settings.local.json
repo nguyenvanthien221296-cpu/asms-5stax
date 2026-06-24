@@ -2,7 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(node -e \"const fs=require\\('fs'\\); try { new Function\\(fs.readFileSync\\('C:/Users/Admin/.gemini/antigravity/scratch/asms/js/pages/tasks.js','utf8'\\)\\); console.log\\('OK'\\); } catch\\(e\\) { console.error\\(e.message\\); }\")",
-      "Bash(start index.html)"
+      "Bash(start index.html)",
+      "Bash(firebase deploy *)",
+      "Bash(firebase --version)",
+      "Bash(ls /tmp/asms-admin/node_modules/firebase-admin 2>/dev/null && echo \"OK\" || echo \"NOT FOUND\")",
+      "Read(//tmp/asms-admin/node_modules/**)",
+      "Read(//tmp/**)",
+      "Bash(node create-admin.js)"
     ]
   }
 }
