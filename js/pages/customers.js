@@ -933,7 +933,10 @@ ASMS.Pages.Customers = {
 
       <!-- Hóa đơn -->
       <div class="detail-info-card" style="margin-bottom:16px;">
-        <h4><i data-lucide="file-text"></i> Hóa đơn / Doanh thu</h4>
+        <h4 style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span><i data-lucide="file-text"></i> Hóa đơn / Doanh thu</span>
+          ${ASMS.Auth.canEdit('finance') ? `<button class="btn btn--secondary" style="padding:3px 10px;font-size:0.76rem;font-weight:600;" onclick="ASMS.Pages.Customers._showGenerateInvoicesModal('${customer.id}')"><i data-lucide="file-plus" style="width:13px;height:13px;"></i> Lập hóa đơn từ dịch vụ</button>` : ''}
+        </h4>
         ${invoices.length === 0 ? '<p style="padding:10px;color:var(--color-text-tertiary);font-size:0.82rem;">Chưa có hóa đơn nào</p>' : `
           <table class="data-table">
             <thead><tr><th>Mã HĐ</th><th style="text-align:right">Số tiền</th><th>Ngày phát hành</th><th>Hạn TT</th><th>Trạng thái</th></tr></thead>
@@ -1704,7 +1707,7 @@ ASMS.Pages.Customers = {
     const items = (Array.isArray(c.serviceItems) ? c.serviceItems : [])
       .filter(s => (s.serviceName || s.serviceId) && (+s.agreedPrice > 0));
     if (!items.length) {
-      ASMS.Utils.showNotification('Khách hàng chưa có dịch vụ có phí để lập hóa đơn', 'warning');
+      ASMS.Utils.showNotification('KH chưa có dịch vụ có phí. Bấm "Chỉnh sửa" → mục "Dịch vụ đăng ký & Phí" để thêm dịch vụ trước.', 'warning');
       return;
     }
 
