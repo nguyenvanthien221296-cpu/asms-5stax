@@ -175,6 +175,8 @@ ASMS.Pages.Finance = (() => {
 
       ${renderRevenueStructureCard()}
 
+      ${renderServiceRevenueBreakdownCard()}
+
       <div class="card" style="margin-bottom:var(--space-4);">
         <table class="data-table" id="invoice-table">
           <thead>
@@ -516,6 +518,84 @@ ASMS.Pages.Finance = (() => {
           ${tbl('Theo khách hàng', byCust, 'Khách hàng')}
         </div>
         <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:8px;">Tính trên doanh thu phát hành (tất cả hóa đơn).</p>
+      </div>`;
+  }
+
+  // Bóc tách doanh thu ĐÃ THU theo dịch vụ × loại phí (định kỳ / phát sinh)
+  function serviceRevenueBreakdown() {
+    const invoices = ASMS.Store.getAll('invoices').filter(i => i.status === 'paid');
+    const map = {};
+    let totRec = 0, totOne = 0, totOther = 0;
+    invoices.forEach(i => {
+      const amt = i.amount || 0;
+      const name = (i.serviceName && i.serviceName.trim()) ? i.serviceName.trim() : '(Không gắn dịch vụ)';
+      if (!map[name]) map[name] = { name, recurring: 0, onetime: 0, other: 0, total: 0, count: 0 };
+      const bucket = i.billingType === 'monthly' ? 'recurring' : i.billingType === 'one-time' ? 'onetime' : 'other';
+      map[name][bucket] += amt;
+      map[name].total += amt;
+      map[name].count++;
+      if (bucket === 'recurring') totRec += amt; else if (bucket === 'onetime') totOne += amt; else totOther += amt;
+    });
+    const rows = Object.values(map).sort((a, b) => b.total - a.total);
+    return { rows, totRec, totOne, totOther, total: totRec + totOne + totOther };
+  }
+
+  function renderServiceRevenueBreakdownCard() {
+    const d = serviceRevenueBreakdown();
+    if (!d.rows.length) {
+      return `
+        <div class="card" style="margin-bottom:var(--space-4);">
+          <h3 style="margin:0 0 8px;">Doanh thu theo dịch vụ &amp; loại phí</h3>
+          <p style="font-size:0.82rem;color:var(--color-text-tertiary);">Chưa có hóa đơn đã thanh toán nào để bóc tách. Hãy lập hóa đơn từ dịch vụ KH và thu tiền.</p>
+        </div>`;
+    }
+    const hasOther = d.totOther > 0;
+    const money = v => formatCurrency(v);
+    const stat = (label, val, color) => `
+      <div style="flex:1;min-width:180px;background:var(--color-bg-tertiary);border-radius:var(--radius-md);padding:12px 14px;">
+        <div style="font-size:0.74rem;color:var(--color-text-secondary);text-transform:uppercase;font-weight:700;">${label}</div>
+        <div style="font-size:1.2rem;font-weight:800;color:${color};margin-top:2px;">${money(val)}</div>
+      </div>`;
+    return `
+      <div class="card" style="margin-bottom:var(--space-4);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Doanh thu theo dịch vụ &amp; loại phí</h3>
+          <button class="btn btn--secondary btn--sm" id="btn-export-svc-rev"><i data-lucide="download" style="width:14px;height:14px"></i> Xuất Excel</button>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:var(--space-3);">
+          ${stat('📅 Định kỳ (đã thu)', d.totRec, 'var(--color-success)')}
+          ${stat('⚡ Phát sinh (đã thu)', d.totOne, 'var(--color-accent)')}
+          ${hasOther ? stat('❓ Chưa phân loại', d.totOther, 'var(--color-text-secondary)') : ''}
+        </div>
+        <table class="data-table" style="font-size:0.84rem;">
+          <thead><tr>
+            <th>Dịch vụ</th>
+            <th style="text-align:right;">📅 Định kỳ</th>
+            <th style="text-align:right;">⚡ Phát sinh</th>
+            ${hasOther ? '<th style="text-align:right;">Chưa PL</th>' : ''}
+            <th style="text-align:right;">Tổng</th>
+            <th style="text-align:right;">Số HĐ</th>
+          </tr></thead>
+          <tbody>
+            ${d.rows.map(r => `<tr>
+              <td>${escapeHtml(r.name)}</td>
+              <td style="text-align:right;">${r.recurring ? money(r.recurring) : '—'}</td>
+              <td style="text-align:right;">${r.onetime ? money(r.onetime) : '—'}</td>
+              ${hasOther ? `<td style="text-align:right;">${r.other ? money(r.other) : '—'}</td>` : ''}
+              <td style="text-align:right;font-weight:600;">${money(r.total)}</td>
+              <td style="text-align:right;">${r.count}</td>
+            </tr>`).join('')}
+          </tbody>
+          <tfoot><tr style="font-weight:700;">
+            <td>Tổng cộng</td>
+            <td style="text-align:right;">${money(d.totRec)}</td>
+            <td style="text-align:right;">${money(d.totOne)}</td>
+            ${hasOther ? `<td style="text-align:right;">${money(d.totOther)}</td>` : ''}
+            <td style="text-align:right;">${money(d.total)}</td>
+            <td style="text-align:right;">${d.rows.reduce((s, r) => s + r.count, 0)}</td>
+          </tr></tfoot>
+        </table>
+        <p style="font-size:0.72rem;color:var(--color-text-tertiary);margin-top:8px;">Tính trên hóa đơn <b>đã thanh toán</b> (thực thu). Định kỳ = phí hàng tháng · Phát sinh = phí 1 lần · Chưa PL = hóa đơn nhập tay không gắn loại phí.</p>
       </div>`;
   }
 
@@ -1593,6 +1673,21 @@ ASMS.Pages.Finance = (() => {
         ...byCust.rows.map(r => ({ nhom: 'Theo khách hàng', ten: r.label, amount: r.amount, pct: r.pct.toFixed(1) + '%' }))
       ];
       exportToExcel(data, [{ label: 'Nhóm', key: 'nhom' }, { label: 'Tên', key: 'ten' }, { label: 'Doanh thu', key: 'amount' }, { label: 'Tỷ trọng', key: 'pct' }], 'CoCau_DoanhThu');
+    });
+    document.getElementById('btn-export-svc-rev')?.addEventListener('click', () => {
+      const d = serviceRevenueBreakdown();
+      const data = d.rows.map(r => ({
+        dichvu: r.name, dinhky: r.recurring, phatsinh: r.onetime, chuaPL: r.other, tong: r.total, soHD: r.count
+      }));
+      data.push({ dichvu: 'TỔNG CỘNG', dinhky: d.totRec, phatsinh: d.totOne, chuaPL: d.totOther, tong: d.total, soHD: d.rows.reduce((s, r) => s + r.count, 0) });
+      exportToExcel(data, [
+        { label: 'Dịch vụ', key: 'dichvu' },
+        { label: 'Định kỳ (đã thu)', key: 'dinhky' },
+        { label: 'Phát sinh (đã thu)', key: 'phatsinh' },
+        { label: 'Chưa phân loại', key: 'chuaPL' },
+        { label: 'Tổng', key: 'tong' },
+        { label: 'Số HĐ', key: 'soHD' }
+      ], 'DoanhThu_TheoDichVu');
     });
 
     // Export

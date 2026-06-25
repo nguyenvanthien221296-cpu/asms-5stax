@@ -183,9 +183,9 @@ ASMS.Pages.Guide = {
                   </tr>
                   <tr>
                     <td><strong>5</strong></td>
-                    <td>Theo dõi</td>
-                    <td><b>Tài chính</b> (doanh thu) · <b>Công nợ</b> (nợ còn lại) · <b>Báo cáo</b></td>
-                    <td>Đối soát doanh thu thực thu vs công nợ tồn đọng.</td>
+                    <td>Theo dõi &amp; đối soát</td>
+                    <td><b>Tài chính → Doanh thu</b> (card "Doanh thu theo dịch vụ &amp; loại phí") · <b>Công nợ</b> (nợ còn lại)</td>
+                    <td>Bóc tách doanh thu <b>định kỳ</b> vs <b>phát sinh (1 lần)</b> theo từng dịch vụ — đối soát thực thu vs công nợ tồn đọng.</td>
                   </tr>
                 </tbody>
               </table>
