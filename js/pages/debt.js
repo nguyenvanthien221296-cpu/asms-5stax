@@ -16,7 +16,7 @@ ASMS.Pages.Debt = (() => {
 
   function getCustomerName(id) {
     const c = ASMS.Store.getById('customers', id);
-    return c ? c.name : '—';
+    return c ? (c.companyName || c.name) : '—';
   }
 
   function getDaysOverdue(dueDate) {

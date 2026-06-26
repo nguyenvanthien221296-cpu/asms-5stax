@@ -215,7 +215,7 @@ ASMS.Pages.Risk = {
     // Enrich with customer name
     risks = risks.map(r => {
       const customer = ASMS.Store.getById('customers', r.customerId);
-      return { ...r, customerName: customer ? customer.name : 'Không xác định' };
+      return { ...r, customerName: customer ? (customer.companyName||customer.name) : 'Không xác định' };
     });
 
     if (search) {
@@ -329,7 +329,7 @@ ASMS.Pages.Risk = {
       if (!risk) return null;
       const color = chartColors[idx % chartColors.length];
       return {
-        label: customer ? customer.name : custId,
+        label: customer ? (customer.companyName||customer.name) : custId,
         data: [
           risk.latePaymentRate,
           risk.avgDaysOverdue,
@@ -384,7 +384,7 @@ ASMS.Pages.Risk = {
     const risk = ASMS.Store.getById('risks', riskId);
     if (!risk) return;
     const customer = ASMS.Store.getById('customers', risk.customerId);
-    const customerName = customer ? customer.name : 'Không xác định';
+    const customerName = customer ? (customer.companyName||customer.name) : 'Không xác định';
 
     const content = `
       <div style="margin-bottom:12px;padding:12px;background:var(--bg-tertiary);border-radius:8px;">
@@ -519,7 +519,7 @@ ASMS.Pages.Risk = {
         const customerName = row['Khách hàng'] || row['customerName'] || '';
         const customers = ASMS.Store.getAll('customers');
         const matched = customers.find(c =>
-          c.name.toLowerCase() === customerName.toLowerCase() ||
+          (c.companyName||c.name||'').toLowerCase() === customerName.toLowerCase() ||
           c.id === (row['customerId'] || row['Mã KH'] || '')
         );
 

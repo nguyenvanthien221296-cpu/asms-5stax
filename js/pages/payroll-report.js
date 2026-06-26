@@ -293,7 +293,7 @@ ASMS.Pages.PayrollReport = {
           <tr>
             <td>
               <strong>${a.projectName}</strong>
-              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${customer ? customer.name : ''}</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${customer ? (customer.companyName||customer.name) : ''}</div>
             </td>
             <td style="text-align:right;">
               <strong>${ASMS.Utils.formatCurrency(a.amount)}</strong>

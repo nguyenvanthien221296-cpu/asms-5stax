@@ -770,7 +770,7 @@ ASMS.Pages.Tasks = {
       if (filterKey === 'status')   { val = t.status||''; label = {pending:'Chờ làm',in_progress:'Đang làm',review:'Chờ duyệt',completed:'Hoàn thành',overdue:'Trễ hạn'}[val]||val; }
       else if (filterKey === 'priority') { val = t.priority||''; label = {high:'Cao',medium:'Trung bình',low:'Thấp'}[val]||val; }
       else if (filterKey === 'assignee') { val = t.assigneeId||''; label = emp ? emp.fullName : '(Chưa giao)'; }
-      else if (filterKey === 'customer') { val = t.customerId||''; label = cust ? cust.name : '(Không có)'; }
+      else if (filterKey === 'customer') { val = t.customerId||''; label = cust ? (cust.companyName||cust.name) : '(Không có)'; }
       else if (filterKey === 'project')  { val = t.projectId||'';  label = proj ? proj.name : '(Không có)'; }
       else if (filterKey === 'title')    { val = t.title||''; label = val; }
       else if (filterKey === 'dueDate')  { val = t.dueDate ? t.dueDate.substring(0,10) : ''; label = val || '(Chưa có)'; }
@@ -1201,10 +1201,11 @@ ASMS.Pages.Tasks = {
 
     // 1) KHÁCH HÀNG (đối tượng quyền: projects)
     if (canUse('projects')) {
+      const custName = c => c.companyName || c.name || '';
       const custFolders = [...byCust.values()]
-        .sort((a, b) => (a.cust.name || '').localeCompare(b.cust.name || '', 'vi'))
+        .sort((a, b) => custName(a.cust).localeCompare(custName(b.cust), 'vi'))
         .map(({ cust, items }) => renderFolder(
-          'cust_' + cust.id, cust.name, 'building', 'var(--color-text-secondary)',
+          'cust_' + cust.id, custName(cust), 'building', 'var(--color-text-secondary)',
           22, items.length, items.map(p => renderNode(p, 2)).join(''), true
         )).join('');
       out.push(renderFolder('grp_clients', 'Khách hàng', 'users', 'var(--color-accent)', 8, byCust.size, custFolders, false));
@@ -1563,7 +1564,7 @@ ASMS.Pages.Tasks = {
               // Build dynamic cells
               const cellFor = {
                 project:     `<td style="padding:10px 12px;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${proj ? ASMS.Utils.escapeHtml(proj.name) : '<span style="color:var(--color-text-tertiary)">—</span>'}</td>`,
-                customer:    `<td style="padding:10px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cust ? ASMS.Utils.escapeHtml(cust.name) : '—'}</td>`,
+                customer:    `<td style="padding:10px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cust ? ASMS.Utils.escapeHtml(cust.companyName||cust.name) : '—'}</td>`,
                 assignee:    `<td style="padding:10px 12px;"><div style="display:flex;align-items:center;gap:6px;">${ASMS.Utils.getAvatarHtml(emp?emp.avatar:'?',emp?emp.color:'#94a3b8','sm')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${emp ? ASMS.Utils.escapeHtml(emp.fullName) : 'Chưa giao'}</span></div></td>`,
                 approver:    `<td style="padding:10px 12px;"><div style="display:flex;align-items:center;gap:6px;">${appr ? ASMS.Utils.getAvatarHtml(appr.avatar,appr.color,'sm') : ''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;">${appr ? ASMS.Utils.escapeHtml(appr.fullName) : '—'}</span></div></td>`,
                 priority:    `<td style="padding:10px 12px;">${ASMS.Utils.getPriorityBadge(t.priority)}</td>`,
@@ -1712,7 +1713,7 @@ ASMS.Pages.Tasks = {
                       </div>
 
                       <!-- Customer info -->
-                      ${cust ? `<div style="font-size:0.75rem; color:var(--color-text-secondary); display:flex; align-items:center; gap:4px;"><i data-lucide="building-2" style="width:12px;height:12px;"></i> ${ASMS.Utils.escapeHtml(cust.name.slice(0, 25))}</div>` : ''}
+                      ${cust ? `<div style="font-size:0.75rem; color:var(--color-text-secondary); display:flex; align-items:center; gap:4px;"><i data-lucide="building-2" style="width:12px;height:12px;"></i> ${ASMS.Utils.escapeHtml((cust.companyName||cust.name||'').slice(0, 25))}</div>` : ''}
 
                       <!-- Subtasks summary -->
                       ${subs.length > 0 ? `
@@ -1828,7 +1829,7 @@ ASMS.Pages.Tasks = {
         : `<span style="color:var(--color-text-tertiary)">—</span>`;
 
       const cellFor = {
-        customer:    `<td style="padding:8px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;">${cust ? ASMS.Utils.escapeHtml(cust.name) : '—'}</td>`,
+        customer:    `<td style="padding:8px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;">${cust ? ASMS.Utils.escapeHtml(cust.companyName||cust.name) : '—'}</td>`,
         assignee:    `<td style="padding:8px 12px;"><div style="display:flex;align-items:center;gap:6px;">${ASMS.Utils.getAvatarHtml(emp?emp.avatar:'?',emp?emp.color:'#94a3b8','sm')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;">${emp ? ASMS.Utils.escapeHtml(emp.fullName) : 'Chưa giao'}</span></div></td>`,
         approver:    `<td style="padding:8px 12px;"><div style="display:flex;align-items:center;gap:6px;">${appr ? ASMS.Utils.getAvatarHtml(appr.avatar,appr.color,'sm') : ''}<span style="font-size:0.8rem;">${appr ? ASMS.Utils.escapeHtml(appr.fullName) : '—'}</span></div></td>`,
         priority:    `<td style="padding:8px 12px;">${ASMS.Utils.getPriorityBadge(task.priority)}</td>`,
@@ -2538,7 +2539,7 @@ ASMS.Pages.Tasks = {
               <span class="badge ${p.status==='completed'?'badge--success':'badge--info'}" style="position:absolute;top:14px;right:14px;font-size:0.68rem;">${p.status==='completed'?'Hoàn thành':'Đang làm'}</span>
               <div>
                 <h3 style="margin:0 0 5px;font-size:0.95rem;font-weight:700;width:80%;line-height:1.3;">${ASMS.Utils.escapeHtml(p.name)}</h3>
-                <div style="font-size:0.75rem;color:var(--color-text-secondary);">🏢 ${cust?ASMS.Utils.escapeHtml(cust.name):'Vãng lai'}</div>
+                <div style="font-size:0.75rem;color:var(--color-text-secondary);">🏢 ${cust?ASMS.Utils.escapeHtml(cust.companyName||cust.name):'Vãng lai'}</div>
               </div>
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:5px;">
@@ -2604,7 +2605,7 @@ ASMS.Pages.Tasks = {
                       </div>
                     </div>
                   </td>
-                  <td style="padding:10px 14px;color:var(--color-text-secondary);">${cust?ASMS.Utils.escapeHtml(cust.name):'—'}</td>
+                  <td style="padding:10px 14px;color:var(--color-text-secondary);">${cust?ASMS.Utils.escapeHtml(cust.companyName||cust.name):'—'}</td>
                   <td style="padding:10px 14px;">${mgr?ASMS.Utils.escapeHtml(mgr.fullName):'—'}</td>
                   <td style="padding:10px 14px;text-align:center;font-weight:700;">${s.done}/${s.total}</td>
                   <td style="padding:10px 14px;text-align:center;color:${s.over>0?'var(--color-danger)':'inherit'};font-weight:${s.over>0?'700':'400'};">${s.over||'—'}</td>
@@ -2676,7 +2677,7 @@ ASMS.Pages.Tasks = {
         if (start === null && end === null) return `
           <div style="display:flex;min-height:44px;border-bottom:1px solid var(--color-border-light);align-items:center;">
             <div style="width:220px;flex-shrink:0;padding:0 12px;font-size:0.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${ASMS.Utils.escapeHtml(p.name)}">
-              ${ASMS.Utils.escapeHtml(p.name)}<div style="font-size:0.7rem;color:var(--color-text-tertiary);">${cust?ASMS.Utils.escapeHtml(cust.name.substring(0,25)):'—'}</div>
+              ${ASMS.Utils.escapeHtml(p.name)}<div style="font-size:0.7rem;color:var(--color-text-tertiary);">${cust?ASMS.Utils.escapeHtml((cust.companyName||cust.name||'').substring(0,25)):'—'}</div>
             </div>
             <div style="flex:1;padding:0 8px;font-size:0.72rem;color:var(--color-text-tertiary);font-style:italic;">Chưa có ngày bắt đầu / hạn chót</div>
           </div>`;
@@ -2691,7 +2692,7 @@ ASMS.Pages.Tasks = {
           <div style="display:flex;min-height:44px;border-bottom:1px solid var(--color-border-light);align-items:center;">
             <div style="width:220px;flex-shrink:0;padding:0 12px;font-size:0.8rem;overflow:hidden;">
               <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${ASMS.Utils.escapeHtml(p.name)}">${ASMS.Utils.escapeHtml(p.name)}</div>
-              <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${cust?ASMS.Utils.escapeHtml(cust.name.substring(0,22)+'…'):'—'}</div>
+              <div style="font-size:0.7rem;color:var(--color-text-tertiary);">${cust?ASMS.Utils.escapeHtml((cust.companyName||cust.name||'').substring(0,22)+'…'):'—'}</div>
             </div>
             <div style="flex:1;position:relative;height:44px;display:flex;align-items:center;">
               <!-- Bar -->
@@ -3997,7 +3998,7 @@ ASMS.Pages.Tasks = {
         : `<span style="color:var(--color-text-tertiary)">—</span>`;
 
       const cellFor = {
-        customer:    `<td style="padding:8px 12px;font-size:0.82rem;">${cust ? ASMS.Utils.escapeHtml(cust.name) : '—'}</td>`,
+        customer:    `<td style="padding:8px 12px;font-size:0.82rem;">${cust ? ASMS.Utils.escapeHtml(cust.companyName||cust.name) : '—'}</td>`,
         assignee:    `<td style="padding:8px 12px;"><div style="display:flex;align-items:center;gap:6px;">${ASMS.Utils.getAvatarHtml(emp?emp.avatar:'?',emp?emp.color:'#94a3b8','sm')}<span style="font-size:0.82rem;">${emp ? ASMS.Utils.escapeHtml(emp.fullName) : 'Chưa giao'}</span></div></td>`,
         approver:    `<td style="padding:8px 12px;"><div style="display:flex;align-items:center;gap:6px;">${appr ? ASMS.Utils.getAvatarHtml(appr.avatar,appr.color,'sm') : ''}<span style="font-size:0.8rem;">${appr ? ASMS.Utils.escapeHtml(appr.fullName) : '—'}</span></div></td>`,
         priority:    `<td style="padding:8px 12px;">${ASMS.Utils.getPriorityBadge(task.priority)}</td>`,

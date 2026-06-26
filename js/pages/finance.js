@@ -22,7 +22,7 @@ ASMS.Pages.Finance = (() => {
 
   function getCustomerName(id) {
     const c = ASMS.Store.getById('customers', id);
-    return c ? c.name : '—';
+    return c ? (c.companyName || c.name) : '—';
   }
 
   function getMonthLabel(m) {
@@ -401,7 +401,7 @@ ASMS.Pages.Finance = (() => {
       const allocatedCost = Math.round(totalExpense * revenueShare);
       const profit = custRevenue - allocatedCost;
       const margin = custRevenue > 0 ? (profit / custRevenue) * 100 : 0;
-      return { customerId: c.id, customerName: c.name, revenue: custRevenue, allocatedCost, profit, margin };
+      return { customerId: c.id, customerName: c.companyName || c.name, revenue: custRevenue, allocatedCost, profit, margin };
     });
 
     if (summaryFilters.customer) {

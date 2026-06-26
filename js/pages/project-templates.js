@@ -170,7 +170,7 @@ ASMS.Pages.ProjectTemplates = {
             <label class="form-label">Khách hàng / Client <span style="color:red">*</span></label>
             <select class="form-select" id="tpl-proj-cust">
               <option value="">Chọn khách hàng</option>
-              ${customers.map(c => `<option value="${c.id}">${ASMS.Utils.escapeHtml(c.name)}</option>`).join('')}
+              ${customers.map(c => `<option value="${c.id}">${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">

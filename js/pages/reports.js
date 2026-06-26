@@ -245,7 +245,7 @@ ASMS.Pages.Reports = {
                   const cust = ASMS.Store.getById('customers', t.customerId);
                   return `<tr>
                     <td>${ASMS.Utils.escapeHtml(t.title)}</td>
-                    <td>${cust ? ASMS.Utils.escapeHtml(cust.name) : '—'}</td>
+                    <td>${cust ? ASMS.Utils.escapeHtml(cust.companyName||cust.name) : '—'}</td>
                     <td>${ASMS.Utils.getStatusBadge(t.status)}</td>
                     <td>${t.progress}%</td>
                   </tr>`;
@@ -509,7 +509,7 @@ ASMS.Pages.Reports = {
                 const daysOver = Math.floor((now - new Date(inv.dueDate)) / 86400000);
                 return `<tr>
                   <td><strong>${inv.id}</strong></td>
-                  <td>${cust ? ASMS.Utils.escapeHtml(cust.name) : '—'}</td>
+                  <td>${cust ? ASMS.Utils.escapeHtml(cust.companyName||cust.name) : '—'}</td>
                   <td>${ASMS.Utils.escapeHtml(inv.description)}</td>
                   <td style="text-align:right;">${ASMS.Utils.formatCurrency(inv.amount)}</td>
                   <td>${ASMS.Utils.formatDate(inv.dueDate)}</td>
