@@ -72,6 +72,7 @@ ASMS.Pages.ProjectTemplates = {
                   <div style="margin-top:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     ${tpl.category ? `<span class="badge badge--neutral" style="font-size:0.68rem;">${ASMS.Utils.escapeHtml(tpl.category)}</span>` : ''}
                     ${tpl.builtIn ? `<span style="font-size:0.68rem;color:var(--text-muted);">🔒 Mẫu hệ thống</span>` : `<span style="font-size:0.68rem;color:var(--color-success);">★ Mẫu của bạn</span>`}
+                    ${(tpl.frequency && tpl.frequency !== 'manual') ? `<span class="badge" style="font-size:0.68rem;background:#10b98118;color:#10b981;font-weight:600;">${(ASMS.Templates.FREQ[tpl.frequency]||{}).badge||''} · ${(tpl.autoCustomerIds||[]).length} KH</span>` : ''}
                   </div>
                 </div>
               </div>
@@ -89,6 +90,7 @@ ASMS.Pages.ProjectTemplates = {
               ${ASMS.Auth.canEdit('operations') ? `<button class="btn btn--primary btn--sm tpl-create-btn" data-id="${tpl.id}" style="flex:1;">
                 <i data-lucide="plus" style="width:14px;height:14px;"></i> Tạo dự án
               </button>
+              <button class="btn btn--sm tpl-auto-btn" data-id="${tpl.id}" title="Tự động hóa theo chu kỳ" style="border:1px solid var(--color-border);background:transparent;color:#10b981;"><i data-lucide="repeat" style="width:14px;height:14px;"></i></button>
               ${tpl.builtIn ? '' : `<button class="btn btn--sm tpl-delete-btn" data-id="${tpl.id}" title="Xóa mẫu" style="color:var(--color-danger);border:1px solid var(--color-border);background:transparent;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>`}` : ''}
             </div>
           </div>`;
@@ -97,6 +99,7 @@ ASMS.Pages.ProjectTemplates = {
 
     grid.querySelectorAll('.tpl-preview-btn').forEach(b => b.addEventListener('click', () => this._showPreview(b.dataset.id)));
     grid.querySelectorAll('.tpl-create-btn').forEach(b => b.addEventListener('click', () => this._showCreateModal(b.dataset.id)));
+    grid.querySelectorAll('.tpl-auto-btn').forEach(b => b.addEventListener('click', () => this._showAutomationModal(b.dataset.id)));
     grid.querySelectorAll('.tpl-delete-btn').forEach(b => b.addEventListener('click', () => this._deleteTemplate(b.dataset.id)));
 
     if (window.lucide) lucide.createIcons();
@@ -155,121 +158,114 @@ ASMS.Pages.ProjectTemplates = {
     const customers = ASMS.Store.getAll('customers');
     const employees = ASMS.Store.getAll('employees').filter(e => e.status !== 'resigned');
 
+    const existingProjects = ASMS.Store.getAll('projects').filter(p => !p.parentId);
+
     const content = `
       <form id="tpl-create-form">
         <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:${(tpl.color||'#3b82f6')}1a;border-radius:6px;margin-bottom:14px;font-size:0.8rem;">
           <i data-lucide="${tpl.icon||'folder'}" style="width:15px;height:15px;flex-shrink:0;color:${tpl.color||'var(--color-accent)'};"></i>
-          Tạo từ mẫu: <strong>${ASMS.Utils.escapeHtml(tpl.name)}</strong>
+          Áp dụng mẫu: <strong>${ASMS.Utils.escapeHtml(tpl.name)}</strong>
         </div>
         <div class="form-group">
-          <label class="form-label">Tên dự án <span style="color:red">*</span></label>
-          <input type="text" class="form-input" id="tpl-proj-name" value="${ASMS.Utils.escapeHtml(tpl.name)}" required autofocus>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Khách hàng / Client <span style="color:red">*</span></label>
-            <select class="form-select" id="tpl-proj-cust">
-              <option value="">Chọn khách hàng</option>
-              ${customers.map(c => `<option value="${c.id}">${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Người quản trị (PM)</label>
-            <select class="form-select" id="tpl-proj-manager">
-              <option value="">— Không chỉ định —</option>
-              ${employees.map(e => `<option value="${e.id}">${ASMS.Utils.escapeHtml(e.fullName)}</option>`).join('')}
-            </select>
+          <label class="form-label">Cách áp dụng</label>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:0.85rem;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="radio" name="tpl-mode" value="new" checked> Tạo dự án mới
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="radio" name="tpl-mode" value="append" ${existingProjects.length ? '' : 'disabled'}> Thêm vào dự án có sẵn
+            </label>
           </div>
         </div>
-        <p style="font-size:0.76rem;color:var(--text-muted);margin:4px 0 0;">Mẫu sẽ tạo ${this._stats(tpl).sections} nhóm việc, ${this._stats(tpl).tasks} công việc kèm checklist. Bạn có thể chỉnh sửa toàn bộ sau khi tạo.</p>
+
+        <div id="tpl-mode-new">
+          <div class="form-group">
+            <label class="form-label">Tên dự án <span style="color:red">*</span></label>
+            <input type="text" class="form-input" id="tpl-proj-name" value="${ASMS.Utils.escapeHtml(tpl.name)}" autofocus>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Khách hàng / Client <span style="color:red">*</span></label>
+              <select class="form-select" id="tpl-proj-cust">
+                <option value="">Chọn khách hàng</option>
+                ${customers.map(c => `<option value="${c.id}">${ASMS.Utils.escapeHtml(c.companyName||c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Người quản trị (PM)</label>
+              <select class="form-select" id="tpl-proj-manager">
+                <option value="">— Không chỉ định —</option>
+                ${employees.map(e => `<option value="${e.id}">${ASMS.Utils.escapeHtml(e.fullName)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="tpl-mode-append" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">Chọn dự án đích <span style="color:red">*</span></label>
+            <select class="form-select" id="tpl-append-proj">
+              <option value="">Chọn dự án...</option>
+              ${existingProjects.map(p => {
+                const c = p.customerId ? ASMS.Store.getById('customers', p.customerId) : null;
+                return `<option value="${p.id}">${ASMS.Utils.escapeHtml(p.name)}${c ? ' — ' + ASMS.Utils.escapeHtml(c.companyName||c.name) : ''}</option>`;
+              }).join('')}
+            </select>
+            <span style="font-size:0.74rem;color:var(--text-muted);">Toàn bộ nhóm việc của mẫu sẽ được THÊM nối tiếp vào dự án này.</span>
+          </div>
+        </div>
+
+        <p style="font-size:0.76rem;color:var(--text-muted);margin:4px 0 0;">Mẫu gồm ${this._stats(tpl).sections} nhóm việc, ${this._stats(tpl).tasks} công việc kèm checklist. Bạn có thể chỉnh sửa toàn bộ sau khi áp dụng.</p>
       </form>
     `;
 
     const modal = ASMS.Utils.createModal({
-      title: 'Tạo dự án từ mẫu',
+      title: 'Áp dụng mẫu dự án',
       content,
-      saveText: 'Tạo dự án',
+      saveText: 'Áp dụng',
       onSave: (overlay, hide) => {
-        const name       = overlay.querySelector('#tpl-proj-name').value.trim();
-        const customerId = overlay.querySelector('#tpl-proj-cust').value;
-        const managerId  = overlay.querySelector('#tpl-proj-manager').value;
-        if (!name) { ASMS.Utils.showNotification('Vui lòng nhập tên dự án', 'warning'); return; }
-        if (!customerId) { ASMS.Utils.showNotification('Vui lòng chọn khách hàng', 'warning'); return; }
-
-        const proj = this._instantiate(tpl, { name, customerId, managerId });
-        hide();
-        ASMS.Utils.showNotification(`Đã tạo dự án "${name}" từ mẫu!`, 'success');
-        // Mở thẳng vào dự án vừa tạo
+        const mode = overlay.querySelector('input[name="tpl-mode"]:checked').value;
+        let proj;
+        if (mode === 'append') {
+          const targetProjectId = overlay.querySelector('#tpl-append-proj').value;
+          if (!targetProjectId) { ASMS.Utils.showNotification('Vui lòng chọn dự án đích', 'warning'); return; }
+          proj = this._instantiate(tpl, { targetProjectId });
+          if (!proj) { ASMS.Utils.showNotification('Không tìm thấy dự án đích', 'error'); return; }
+          hide();
+          ASMS.Utils.showNotification(`Đã thêm mẫu "${tpl.name}" vào dự án "${proj.name}"!`, 'success');
+        } else {
+          const name       = overlay.querySelector('#tpl-proj-name').value.trim();
+          const customerId = overlay.querySelector('#tpl-proj-cust').value;
+          const managerId  = overlay.querySelector('#tpl-proj-manager').value;
+          if (!name) { ASMS.Utils.showNotification('Vui lòng nhập tên dự án', 'warning'); return; }
+          if (!customerId) { ASMS.Utils.showNotification('Vui lòng chọn khách hàng', 'warning'); return; }
+          proj = this._instantiate(tpl, { name, customerId, managerId });
+          hide();
+          ASMS.Utils.showNotification(`Đã tạo dự án "${name}" từ mẫu!`, 'success');
+        }
         ASMS.Pages.Tasks._currentSidebarFilter = 'project_' + proj.id;
         ASMS.Router.navigate('/tasks');
       }
     });
-    modal.show();
+    const overlay = modal.show();
+    // Toggle 2 chế độ
+    overlay.querySelectorAll('input[name="tpl-mode"]').forEach(r => r.addEventListener('change', () => {
+      const append = overlay.querySelector('input[name="tpl-mode"]:checked').value === 'append';
+      overlay.querySelector('#tpl-mode-new').style.display = append ? 'none' : '';
+      overlay.querySelector('#tpl-mode-append').style.display = append ? '' : 'none';
+    }));
     if (window.lucide) lucide.createIcons();
   },
 
-  _instantiate(tpl, { name, customerId, managerId }) {
-    const user = ASMS.Auth.getCurrentUser();
-    const creatorId = user?.employeeId || null;
-
-    const proj = ASMS.Store.add('projects', {
-      name,
-      description: tpl.description || '',
-      customerId: customerId || null,
-      managerId: managerId || null,
-      parentId: null,
-      status: 'active',
-      fromTemplateId: tpl.id
-    });
-
-    (tpl.sections || []).forEach((sec, i) => {
-      const section = ASMS.Store.add('sections', {
-        projectId: proj.id,
-        name: sec.name,
-        order: i + 1,
-        color: sec.color || '#3b82f6',
-        collapsed: false
-      });
-      (sec.tasks || []).forEach(t => {
-        const task = ASMS.Store.add('tasks', {
-          sectionId: section.id,
-          projectId: proj.id,
-          title: t.title,
-          description: t.description || '',
-          customerId: customerId || null,
-          assigneeId: null,
-          creatorId,
-          approverId: managerId || null,
-          followers: [],
-          parentId: null,
-          serviceType: t.serviceType || 'Khác',
-          priority: t.priority || 'medium',
-          status: 'pending',
-          progress: 0,
-          startDate: null,
-          dueDate: null,
-          completedDate: null,
-          estimatedHours: t.estimatedHours || 0,
-          actualHours: 0,
-          notes: '',
-          comments: []
-        });
-        (t.subtasks || []).forEach(sub => {
-          ASMS.Store.add('tasks', {
-            parentId: task.id,
-            title: typeof sub === 'string' ? sub : (sub.title || ''),
-            assigneeId: null,
-            creatorId,
-            priority: 'medium',
-            status: 'pending',
-            progress: 0,
-            dueDate: null
-          });
-        });
-      });
-    });
-
-    ASMS.ActivityLog?.log('Tạo dự án từ mẫu', 'task', `Tạo dự án "${name}" từ mẫu "${tpl.name}"`, proj.id);
+  // Ủy quyền về service lõi dùng chung (ASMS.Templates) — cùng hàm với auto catch-up.
+  _instantiate(tpl, opts = {}) {
+    const proj = ASMS.Templates.instantiate(tpl, opts);
+    if (proj) {
+      ASMS.ActivityLog?.log('Tạo dự án từ mẫu', 'task',
+        opts.targetProjectId
+          ? `Thêm mẫu "${tpl.name}" vào dự án "${proj.name}"`
+          : `Tạo dự án "${opts.name || tpl.name}" từ mẫu "${tpl.name}"`, proj.id);
+    }
     return proj;
   },
 
@@ -371,6 +367,93 @@ ASMS.Pages.ProjectTemplates = {
       builtIn: false,
       sections: tplSections
     };
+  },
+
+  // ─── Cấu hình tự động hóa theo chu kỳ ───────────────────────
+  _showAutomationModal(tplId) {
+    const tpl = ASMS.Store.getById('projectTemplates', tplId);
+    if (!tpl) return;
+    const customers = ASMS.Store.getAll('customers');
+    const selected = new Set(tpl.autoCustomerIds || []);
+    const curFreq = tpl.frequency || 'manual';
+    const FREQ = ASMS.Templates.FREQ;
+
+    const content = `
+      <form id="tpl-auto-form">
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:14px;">
+          Tự động sinh dự án từ mẫu <strong>${ASMS.Utils.escapeHtml(tpl.name)}</strong> cho các khách hàng được chọn, vào mỗi đầu kỳ (khi có người mở app).
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tần suất / Kỳ hạn</label>
+          <select class="form-select" id="tpl-auto-freq">
+            ${Object.entries(FREQ).map(([k, m]) => `<option value="${k}" ${curFreq === k ? 'selected' : ''}>${m.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group" id="tpl-auto-cust-wrap">
+          <label class="form-label">Áp dụng cho khách hàng <span style="font-weight:400;color:var(--text-muted);">(tích chọn)</span></label>
+          ${customers.length ? `
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <button type="button" class="btn btn--secondary btn--sm" id="tpl-auto-all">Chọn tất cả</button>
+            <button type="button" class="btn btn--secondary btn--sm" id="tpl-auto-none">Bỏ chọn</button>
+          </div>
+          <div style="max-height:240px;overflow-y:auto;border:1px solid var(--color-border);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;">
+            ${customers.map(c => `
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;padding:3px 0;">
+                <input type="checkbox" class="tpl-auto-cust" value="${c.id}" ${selected.has(c.id) ? 'checked' : ''}>
+                ${ASMS.Utils.escapeHtml(c.companyName || c.name || c.id)}
+              </label>`).join('')}
+          </div>` : '<p style="font-size:0.82rem;color:var(--text-muted);">Chưa có khách hàng nào.</p>'}
+        </div>
+        <div id="tpl-auto-hint" style="font-size:0.78rem;border-radius:6px;padding:8px 10px;background:#10b98112;"></div>
+      </form>`;
+
+    const updateHint = (overlay) => {
+      const freq = overlay.querySelector('#tpl-auto-freq').value;
+      const n = overlay.querySelectorAll('.tpl-auto-cust:checked').length;
+      const hint = overlay.querySelector('#tpl-auto-hint');
+      const custWrap = overlay.querySelector('#tpl-auto-cust-wrap');
+      if (freq === 'manual') {
+        custWrap.style.opacity = '0.5';
+        hint.textContent = 'Thủ công: mẫu sẽ KHÔNG tự sinh — chỉ tạo dự án khi bạn bấm tay.';
+        hint.style.color = 'var(--text-muted)';
+      } else {
+        custWrap.style.opacity = '1';
+        const plabel = ASMS.Templates.periodLabel(freq);
+        hint.textContent = n
+          ? `Kỳ hiện tại: ${plabel}. Sẽ tự sinh ${n} dự án (1/khách hàng) khi mở app — không trùng lặp.`
+          : `Hãy chọn ít nhất 1 khách hàng để bật tự động cho kỳ ${plabel}.`;
+        hint.style.color = n ? 'var(--color-success)' : 'var(--color-warning)';
+      }
+    };
+
+    const modal = ASMS.Utils.createModal({
+      title: '<i data-lucide="repeat" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;color:#10b981;"></i>Tự động hóa theo chu kỳ',
+      body: content,
+      size: 'lg',
+      saveText: 'Lưu cấu hình',
+      onSave: (overlay, hide) => {
+        const frequency = overlay.querySelector('#tpl-auto-freq').value;
+        const autoCustomerIds = [...overlay.querySelectorAll('.tpl-auto-cust:checked')].map(c => c.value);
+        ASMS.Store.update('projectTemplates', tplId, { frequency, autoCustomerIds });
+        ASMS.ActivityLog?.log('Cấu hình tự động hóa mẫu', 'task',
+          `Mẫu "${tpl.name}": ${(FREQ[frequency] || {}).label || frequency}, ${autoCustomerIds.length} KH`, tplId);
+        hide();
+        ASMS.Utils.showNotification('Đã lưu cấu hình tự động hóa', 'success');
+        // Sinh ngay kỳ hiện tại nếu vừa bật (không phải chờ lần mở app sau)
+        if (frequency !== 'manual' && autoCustomerIds.length) {
+          const r = ASMS.Templates.runCatchUp();
+          if (r.created > 0) ASMS.Utils.showNotification(`Đã sinh ngay ${r.created} dự án cho kỳ này.`, 'success');
+        }
+        this._renderGrid();
+      }
+    });
+    const overlay = modal.show();
+    updateHint(overlay);
+    overlay.querySelector('#tpl-auto-freq')?.addEventListener('change', () => updateHint(overlay));
+    overlay.querySelectorAll('.tpl-auto-cust').forEach(c => c.addEventListener('change', () => updateHint(overlay)));
+    overlay.querySelector('#tpl-auto-all')?.addEventListener('click', () => { overlay.querySelectorAll('.tpl-auto-cust').forEach(c => c.checked = true); updateHint(overlay); });
+    overlay.querySelector('#tpl-auto-none')?.addEventListener('click', () => { overlay.querySelectorAll('.tpl-auto-cust').forEach(c => c.checked = false); updateHint(overlay); });
+    if (window.lucide) lucide.createIcons();
   },
 
   async _deleteTemplate(tplId) {

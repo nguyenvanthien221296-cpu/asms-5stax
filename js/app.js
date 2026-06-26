@@ -65,6 +65,19 @@ ASMS.App = (() => {
     }
 
     showApp();
+
+    // "Cron" client-side: tự sinh dự án định kỳ cho kỳ hiện tại (idempotent).
+    // Chạy sau khi app hiển thị, không chặn UI; chỉ user có quyền sửa Công việc mới ghi được.
+    try {
+      if (ASMS.Templates && ASMS.Templates.runCatchUp) {
+        const r = ASMS.Templates.runCatchUp();
+        if (r && r.created > 0) {
+          ASMS.Utils.showNotification(`Đã tự sinh ${r.created} dự án định kỳ cho kỳ này.`, 'success');
+        }
+      }
+    } catch (e) {
+      console.error('[App] runCatchUp lỗi:', e);
+    }
   }
 
   function initTheme() {
